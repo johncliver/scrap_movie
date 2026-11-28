@@ -1,0 +1,19 @@
+[build]
+  publish = "site"
+
+# Proxy del reproductor: /e/<ruta> → https://embed69.org/<ruta>
+# Netlify hace la petición al embed con estos headers (el navegador no puede falsear el Referer).
+[[redirects]]
+  from = "/e/*"
+  to = "https://embed69.org/:splat"
+  status = 200
+  force = true
+  [redirects.headers]
+    Referer = "https://sololatino.net/"
+    Origin = "https://sololatino.net"
+    User-Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+
+[[headers]]
+  for = "/*.json"
+  [headers.values]
+    Cache-Control = "public, max-age=300"

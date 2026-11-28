@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07070d"><title>SoloLatino — Películas y series en español Latino</title>
+<link rel="preconnect" href="https://image.tmdb.org">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700&display=swap">
+<style>
+:root{--bg:#07070d;--s1:#0f0f1a;--s2:#161625;--tx:#e8e8f8;--mu:#8080c0;--ac:#e50914;--ln:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0}html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--tx);font:400 15px/1.5 Outfit,system-ui,sans-serif;min-height:100vh}
+a{color:inherit;text-decoration:none}button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+header{position:fixed;inset:0 0 auto;z-index:50;height:64px;display:flex;align-items:center;gap:18px;padding:0 16px;background:rgba(7,7,13,.97);backdrop-filter:blur(16px);border-bottom:1px solid var(--ln)}
+.logo{font:1.6rem/1 'Bebas Neue',sans-serif;letter-spacing:2px;white-space:nowrap}.logo b{color:var(--ac);font-weight:400}
+nav{display:flex;gap:2px}nav a{padding:8px 12px;border-radius:8px;color:#a3a3a3;font-weight:500;font-size:14px}nav a:hover{background:rgba(255,255,255,.05);color:#fff}nav a.on{color:#fff}
+#q{margin-left:auto;width:min(260px,40vw);background:var(--s2);border:1px solid var(--ln);border-radius:999px;padding:7px 16px;font-size:14px}
+main{padding-top:64px;min-height:80vh}.wrap{max-width:1280px;margin:0 auto;padding:0 16px}
+.hero{position:relative;height:min(78vh,620px);margin-top:-64px;overflow:hidden;background:var(--s1)}
+.sl{position:absolute;inset:0;opacity:0;transition:opacity .8s;pointer-events:none}.sl.on{opacity:1;pointer-events:auto}
+.sl .bg{position:absolute;inset:0;background:center/cover}
+.sl:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,var(--bg) 0,rgba(7,7,13,.75) 35%,transparent 80%),linear-gradient(0deg,var(--bg) 0,transparent 40%)}
+.hc{position:relative;z-index:2;max-width:1280px;margin:0 auto;padding:0 16px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:70px}
+.hc>*{max-width:480px}.hc img{max-height:90px;max-width:300px;object-fit:contain;object-position:left;margin-bottom:14px}
+.hc h1{font:clamp(2.4rem,6vw,4rem)/1 'Bebas Neue',sans-serif;letter-spacing:2px;margin-bottom:12px}
+.mt{display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:var(--mu);font-size:14px;margin-bottom:12px}.mt .st{color:#facc15;font-weight:600}
+.ds{color:#a0a0c8;font-size:14px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:20px}
+.btn{display:inline-block;background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 22px;font-weight:600;cursor:pointer}.btn:hover{background:#f6121d}
+.dots{position:absolute;z-index:3;right:16px;bottom:70px;display:flex;gap:6px}.dots button{width:8px;height:8px;border-radius:50%;border:0;background:rgba(255,255,255,.3);cursor:pointer}.dots .on{background:var(--ac)}
+h2{font:1.7rem/1 'Bebas Neue',sans-serif;letter-spacing:1.5px;margin:30px 0 14px}h2 small{color:var(--mu);font:400 .9rem Outfit}
+.row{display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;scroll-snap-type:x proximity;scrollbar-width:thin}.row .card{flex:0 0 150px;scroll-snap-align:start}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px}
+.card p{font-size:13px;font-weight:500;margin-top:7px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.card small{color:var(--mu);font-size:12px}
+.pw{position:relative;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--s2)}.pw img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}.card:hover .pw img{transform:scale(1.05)}
+.rt,.bd{position:absolute;top:6px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:5px;background:rgba(0,0,0,.75)}.rt{right:6px;color:#facc15}.bd{left:6px;background:var(--ac)}.bd.serie{background:#4f46e5}
+.gh{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap}.gh select{background:var(--s2);border:1px solid var(--ln);border-radius:8px;padding:7px 12px;margin-bottom:14px}
+#mo{display:block;margin:28px auto}.empty{padding:80px 0;text-align:center;color:var(--mu)}
+.dh{position:relative;height:340px;margin-top:-64px;background:center/cover}.dh:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--bg),rgba(7,7,13,.55))}
+.dt{position:relative;z-index:1;display:flex;gap:26px;margin-top:-170px}.pst{width:210px;height:315px;object-fit:cover;border-radius:12px;background:var(--s2);flex:none}
+.dt h1{font:clamp(2rem,5vw,3.2rem)/1 'Bebas Neue',sans-serif;letter-spacing:2px;margin:70px 0 8px}.dt em{color:var(--mu);display:block;margin-bottom:10px}
+.tg{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.tg span{background:var(--s2);border:1px solid var(--ln);border-radius:999px;padding:3px 12px;font-size:13px}
+.pl{aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin-top:26px;display:grid;place-items:center;color:var(--mu)}.pl iframe{width:100%;height:100%;border:0}
+.sc{display:flex;gap:12px;align-items:center;margin:22px 0 12px}.sc select{background:var(--s2);border:1px solid var(--ln);border-radius:8px;padding:7px 12px}
+.eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.ep{display:flex;gap:10px;text-align:left;background:var(--s1);border:1px solid var(--ln);border-radius:8px;padding:10px 12px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ep b{color:var(--ac);min-width:1.6em}.ep:hover,.ep.on{background:var(--s2);border-color:var(--ac)}
+.cast .card{flex-basis:110px}.cast .pw{aspect-ratio:1;border-radius:50%}
+footer{padding:40px 16px;text-align:center;color:var(--mu);font-size:13px}
+@media(max-width:700px){nav a{padding:8px}.logo{font-size:1.3rem}.dt{flex-direction:column;margin-top:-120px}.pst{width:140px;height:210px}.dt h1{margin-top:0}.hc{padding-bottom:50px}.dots{bottom:50px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style></head><body>
+<header><a class="logo" href="#/"><b>SOLO</b>LATINO<b>.NET</b></a>
+<nav><a href="#/" data-r="">Inicio</a><a href="#/series" data-r="series">Series</a><a href="#/peliculas" data-r="peliculas">Películas</a></nav>
+<input id="q" type="search" placeholder="Buscar…" aria-label="Buscar"></header>
+<script id="dm" type="application/json">[]</script><script id="ds" type="application/json">[]</script>
+<main id="app"><p class="empty">Cargando…</p></main><footer>SoloLatino — catálogo estático</footer>
+<script>
+const $=s=>document.querySelector(s),T='https://image.tmdb.org/t/p/',app=$('#app');
+const img=(p,s)=>!p?'':p[0]=='/'?T+s+p:p,emb=e=>{if(!e)return'';const u=/^http/.test(e)?e:'https://'+e;try{const x=new URL(u);if(/(^|\.)embed69\.org$/.test(x.hostname))return'/e'+x.pathname+x.search}catch(_){}return u};
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const nrm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const yr=i=>{for(const k in i.x||{})if(/a[ñn]o|fecha|estreno|lanz/i.test(k)){const m=i.x[k].match(/\d{4}/);if(m)return m[0]}return''};
+let M=[],S=[],tm;
+const card=i=>`<a class="card" href="#/${i._t}/${esc(i.s)}"><div class="pw"><img loading="lazy" src="${esc(img(i.p,'w342'))}" alt="${esc(i.t)}">${i.r?`<span class="rt">${esc(i.r[0])}</span>`:''}<span class="bd ${i._t}">${i._t=='serie'?'Serie':'Película'}</span></div><p>${esc(i.t)}</p><small>${yr(i)}</small></a>`;
+const row=(t,l)=>l.length?`<h2>${t}</h2><div class="row">${l.slice(0,24).map(card).join('')}</div>`:'';
+function home(){
+  const L=[...M.filter(i=>i.b).slice(0,3),...S.filter(i=>i.b).slice(0,3)].sort((a,b)=>a.t<b.t?-1:1);
+  const sl=L.map((i,k)=>`<div class="sl${k?'':' on'}"><div class="bg" style="background-image:url('${esc(img(i.b,'w1280'))}')"></div><div class="hc">${i.l?`<img src="${esc(img(i.l,'w500'))}" alt="${esc(i.t)}">`:`<h1>${esc(i.t)}</h1>`}<div class="mt"><span>${yr(i)}</span>${i.r?`<span class="st">${esc(i.r[0])}</span>`:''}<span>${(i.c||[]).slice(0,3).map(esc).join(', ')}</span></div><p class="ds">${esc(i.d)}</p><div><a class="btn" href="#/${i._t}/${esc(i.s)}">Ver ahora</a></div></div></div>`).join('');
+  app.innerHTML=(L.length?`<section class="hero">${sl}<div class="dots">${L.map((_,k)=>`<button aria-label="Slide ${k+1}" class="${k?'':'on'}"></button>`).join('')}</div></section>`:'')+`<div class="wrap">${row('Películas recientes',M)}${row('Series recientes',S)}</div>`;
+  if(L.length>1){let k=0;const go=n=>{k=n;document.querySelectorAll('.sl').forEach((e,j)=>e.classList.toggle('on',j==k));document.querySelectorAll('.dots button').forEach((e,j)=>e.classList.toggle('on',j==k))};
+    document.querySelectorAll('.dots button').forEach((b,j)=>b.onclick=()=>go(j));tm=setInterval(()=>go((k+1)%L.length),7000)}
+}
+function grid(title,list){
+  let g='',n=48;const cats=[...new Set(list.flatMap(i=>i.c||[]))].sort();
+  app.innerHTML=`<div class="wrap"><div class="gh"><h2>${esc(title)} <small>${list.length}</small></h2><select id="g" aria-label="Género"><option value="">Todos los géneros</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div><div class="grid" id="gr"></div><button class="btn" id="mo">Ver más</button></div>`;
+  const draw=()=>{const l=g?list.filter(i=>(i.c||[]).includes(g)):list;$('#gr').innerHTML=l.slice(0,n).map(card).join('');$('#mo').hidden=n>=l.length;if(!l.length)$('#gr').innerHTML='<p class="empty">Sin resultados.</p>'};
+  $('#g').onchange=e=>{g=e.target.value;n=48;draw()};$('#mo').onclick=()=>{n+=48;draw()};draw();
+}
+function detail(t,s){
+  const i=(t=='serie'?S:M).find(x=>x.s==s);
+  if(!i){app.innerHTML='<p class="empty">No encontrado. <a href="#/" style="color:var(--ac)">Volver al inicio</a></p>';return}
+  document.title=i.t+' — SoloLatino';const z=i.z||[];
+  app.innerHTML=`<div class="dh" style="background-image:url('${esc(img(i.b,'w1280'))}')"></div><div class="wrap dt"><img class="pst" src="${esc(img(i.p,'w500'))}" alt=""><div><h1>${esc(i.t)}</h1>${i.o&&i.o!=i.t?`<em>${esc(i.o)}</em>`:''}<div class="mt"><span>${yr(i)}</span>${i.r?i.r.map(r=>`<span class="st">${esc(r)}</span>`).join(''):''}</div>${i.h?`<em>${esc(i.h)}</em>`:''}<p>${esc(i.d)}</p><div class="tg">${(i.c||[]).map(c=>`<span>${esc(c)}</span>`).join('')}</div></div></div>
+  <div class="wrap"><div class="pl" id="pl">${t=='serie'?'Elige un episodio':''}</div>${z.length?`<div class="sc"><select id="se" aria-label="Temporada">${z.map((x,k)=>`<option value="${k}">Temporada ${esc(x.n)}</option>`).join('')}</select></div><div class="eps" id="el"></div>`:''}
+  ${(i.m||[]).length?`<h2>Reparto</h2><div class="row cast">${i.m.map(m=>`<div class="card"><div class="pw"><img loading="lazy" src="${esc(img(m.i,'w185'))}" alt=""></div><p>${esc(m.n)}</p><small>${esc(m.c)}</small></div>`).join('')}</div>`:''}</div>`;
+  const play=u=>{u=emb(u);$('#pl').innerHTML=u?`<iframe src="${esc(u)}" allowfullscreen allow="autoplay; fullscreen"></iframe>`:'Sin reproductor disponible'};
+  if(t=='pelicula')play(i.e);
+  else if(z.length){const eps=k=>{$('#el').innerHTML=z[k].e.map((e,j)=>`<button class="ep" data-j="${j}"><b>${esc(e.n)}</b>${esc(e.t||'Episodio '+e.n)}</button>`).join('')};
+    eps(0);$('#se').onchange=e=>eps(+e.target.value);
+    $('#el').onclick=ev=>{const b=ev.target.closest('.ep');if(!b)return;document.querySelectorAll('.ep.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');play(z[$('#se').value].e[b.dataset.j].e);$('#pl').scrollIntoView({block:'center'})}}
+}
+function route(){
+  clearInterval(tm);document.title='SoloLatino — Películas y series en español Latino';
+  const [a,b]=location.hash.slice(2).split('/').map(decodeURIComponent);window.scrollTo(0,0);
+  document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.dataset.r==(a||'')));
+  if(a=='pelicula'||a=='serie')detail(a,b);
+  else if(a=='peliculas')grid('Películas',M);
+  else if(a=='series')grid('Series',S);
+  else if(a=='buscar'){const q=nrm(b||'');grid(`Resultados para “${b}”`,[...M,...S].filter(i=>nrm(i.t+' '+(i.o||'')).includes(q)))}
+  else home();
+}
+$('#q').onkeydown=e=>{if(e.key=='Enter'&&e.target.value.trim())location.hash='#/buscar/'+encodeURIComponent(e.target.value.trim())};
+// Orden del JSON: lo último guardado es lo más reciente → se invierte.
+// Lee el JSON incrustado en esta página; si está vacío, cae a fetch (movies.json / series.json).
+const inl=id=>{try{return JSON.parse($('#'+id).textContent)}catch(e){return[]}};
+Promise.all([['dm','movies.json'],['ds','series.json']].map(([id,f])=>{const d=inl(id);return d.length?d:fetch(f).then(r=>r.ok?r.json():[]).catch(()=>[])})).then(([m,s])=>{
+  M=m.reverse();S=s.reverse();M.forEach(x=>x._t='pelicula');S.forEach(x=>x._t='serie');
+  addEventListener('hashchange',route);route();
+});
+</script></body></html>
