@@ -3,385 +3,126 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"html/template"
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
-	"sort"
 	"strings"
-	"sync"
 	"time"
 )
 
-type CastMember struct {
-	Name      string `json:"name"`
-	Character string `json:"character"`
-	Image     string `json:"image"`
-}
-
-type MovieInfo struct {
-	Title         string            `json:"title"`
-	URL           string            `json:"url"`
-	Background    string            `json:"background"`
-	Poster        string            `json:"poster"`
-	TitleImage    string            `json:"title_image"`
-	Badges        []string          `json:"badges"`
-	OriginalTitle string            `json:"original_title"`
-	Tagline       string            `json:"tagline"`
-	Ratings       []string          `json:"ratings"`
-	Categories    []string          `json:"categories"`
-	Description   string            `json:"description"`
-	Cast          []CastMember      `json:"cast"`
-	Gallery       []string          `json:"gallery"`
-	ExtraInfo     map[string]string `json:"extra_info"`
-	Keywords      []string          `json:"keywords"`
-}
-
-type Movie struct {
-	Info        MovieInfo `json:"info"`
-	EmbedURL    string    `json:"embed_url"`
-	M3U8        []string  `json:"m3u8"`
-	LastScraped int64     `json:"last_scraped"`
-	ID          int
-}
-
-type Episode struct {
-	Number      string   `json:"number"`
-	Title       string   `json:"title"`
-	URL         string   `json:"url"`
-	EmbedURL    string   `json:"embed_url"`
-	M3U8        []string `json:"m3u8"`
-	LastScraped int64    `json:"last_scraped"`
-}
-
-type Season struct {
-	SeasonNumber string    `json:"season_number"`
-	Episodes     []Episode `json:"episodes"`
-}
-
-type Series struct {
-	Info    MovieInfo `json:"info"`
-	Seasons []Season  `json:"seasons"`
-	ID      int
-}
-
-type PageViewData struct {
-	Info      MovieInfo
-	StreamURL string
-	EmbedURL  string
-	M3U8List  []string
-	Seasons   []Season
-	ActiveEp  string
-	Canonical string
-}
-
-// ============================================================
-// RUTAS Y CONFIGURACIÓN
-// ============================================================
-
 const (
-	MoviesJSONPath = `C:\Users\john\Desktop\scrap_movie\scraped_data\movies.json`
-	SeriesJSONPath = `C:\Users\john\Desktop\scrap_movie\scraped_data\series.json`
-
-	JSONCheckInterval = 3 * time.Second
+	siteDir           = "../site"
+	port              = ":8080"
+	sololatinoReferer = "https://sololatino.net/"
+	userAgent         = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
-
-var (
-	dataMu      sync.RWMutex
-	movies      []Movie
-	series      []Series
-	moviesMTime time.Time
-	seriesMTime time.Time
-
-	templates *template.Template
-	baseDir   string
-)
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		baseDir = filepath.Dir(filename)
-	} else {
-		baseDir, _ = os.Getwd()
-	}
-}
-
-// ============================================================
-// CARGA DE TEMPLATES Y DATOS
-// ============================================================
-
-func loadTemplates() {
-	pattern := filepath.Join(baseDir, "templates", "*.html")
-
-	funcMap := template.FuncMap{
-		"lower": strings.ToLower,
-		"join":  strings.Join,
-		"mod":   func(a, b int) int { return a % b },
-	}
-
-	var err error
-	templates, err = template.New("").Funcs(funcMap).ParseGlob(pattern)
-	if err != nil {
-		log.Fatalf("Error cargando templates HTML en %s: %v", pattern, err)
-	}
-}
-
-func loadJSON[T any](relPath, fallbackPath string, target *T) error {
-	fullRel := filepath.Join(baseDir, relPath)
-	file, err := os.Open(fullRel)
-	if err != nil {
-		file, err = os.Open(fallbackPath)
-		if err != nil {
-			return err
-		}
-	}
-	defer file.Close()
-	return json.NewDecoder(file).Decode(target)
-}
-
-func fileMTime(path string) (time.Time, bool) {
-	st, err := os.Stat(path)
-	if err != nil {
-		return time.Time{}, false
-	}
-	return st.ModTime(), true
-}
-
-func reloadMovies() {
-	var m []Movie
-	if err := loadJSON(filepath.Join("..", "scraped_data", "movies.json"), MoviesJSONPath, &m); err != nil {
-		log.Printf("⚠️  no se pudo cargar movies.json: %v", err)
-		return
-	}
-	for i := range m {
-		m[i].ID = i
-	}
-	mt, _ := fileMTime(MoviesJSONPath)
-
-	dataMu.Lock()
-	movies = m
-	moviesMTime = mt
-	dataMu.Unlock()
-
-	log.Printf("✅ movies.json recargado: %d películas", len(m))
-}
-
-func reloadSeries() {
-	var s []Series
-	if err := loadJSON(filepath.Join("..", "scraped_data", "series.json"), SeriesJSONPath, &s); err != nil {
-		log.Printf("⚠️  no se pudo cargar series.json: %v", err)
-		return
-	}
-	for i := range s {
-		s[i].ID = i
-	}
-	mt, _ := fileMTime(SeriesJSONPath)
-
-	dataMu.Lock()
-	series = s
-	seriesMTime = mt
-	dataMu.Unlock()
-
-	log.Printf("✅ series.json recargado: %d series", len(s))
-}
-
-func loadData() {
-	var m []Movie
-	if err := loadJSON(filepath.Join("..", "scraped_data", "movies.json"), MoviesJSONPath, &m); err != nil {
-		log.Printf("⚠️  movies.json inicial: %v", err)
-	} else {
-		for i := range m {
-			m[i].ID = i
-		}
-	}
-	mtM, _ := fileMTime(MoviesJSONPath)
-
-	var s []Series
-	if err := loadJSON(filepath.Join("..", "scraped_data", "series.json"), SeriesJSONPath, &s); err != nil {
-		log.Printf("⚠️  series.json inicial: %v", err)
-	} else {
-		for i := range s {
-			s[i].ID = i
-		}
-	}
-	mtS, _ := fileMTime(SeriesJSONPath)
-
-	dataMu.Lock()
-	movies = m
-	series = s
-	moviesMTime = mtM
-	seriesMTime = mtS
-	dataMu.Unlock()
-
-	log.Printf("📚 Datos iniciales: %d películas, %d series", len(m), len(s))
-}
-
-func watchJSON(interval time.Duration) {
-	log.Printf("👀 Vigilando JSON cada %v", interval)
-
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for range ticker.C {
-		dataMu.RLock()
-		prevM := moviesMTime
-		prevS := seriesMTime
-		dataMu.RUnlock()
-
-		if mt, ok := fileMTime(MoviesJSONPath); ok && !mt.Equal(prevM) {
-			log.Println("📥 Cambio detectado en movies.json")
-			reloadMovies()
-		}
-		if mt, ok := fileMTime(SeriesJSONPath); ok && !mt.Equal(prevS) {
-			log.Println("📥 Cambio detectado en series.json")
-			reloadSeries()
-		}
-	}
-}
-
-// ============================================================
-// HELPERS HTTP
-// ============================================================
-
-// getScheme detecta si la petición vino por HTTPS (directo o por proxy).
-// Esto es CRÍTICO para WhatsApp: los previews solo funcionan con URLs HTTPS.
-func getScheme(r *http.Request) string {
-	if r.TLS != nil {
-		return "https"
-	}
-	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
-		return proto
-	}
-	if proto := r.Header.Get("X-Forwarded-Scheme"); proto != "" {
-		return proto
-	}
-	return "http"
-}
-
-// absoluteURL construye la URL absoluta con el esquema correcto (http/https).
-func absoluteURL(r *http.Request) string {
-	return getScheme(r) + "://" + r.Host + r.URL.RequestURI()
-}
-
-// ============================================================
-// MAIN
-// ============================================================
 
 func main() {
-	loadTemplates()
-	loadData()
-
-	go watchJSON(JSONCheckInterval)
+	if _, err := os.Stat(siteDir); err != nil {
+		log.Fatalf("❌ No existe la carpeta %q", siteDir)
+	}
+	homeFile := ""
+	for _, f := range []string{"home.html", "index.html"} {
+		if _, err := os.Stat(filepath.Join(siteDir, f)); err == nil {
+			homeFile = f
+			break
+		}
+	}
+	if homeFile == "" {
+		log.Fatalf("❌ No hay home.html ni index.html en %s/", siteDir)
+	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handleHome)
-	mux.HandleFunc("/movie/", handleMovieDetail)
-	mux.HandleFunc("/series/", handleSeriesDetail)
-	mux.HandleFunc("/proxy", handleStreamProxy)
+	mux.HandleFunc("/e/", handleEmbedProxy)        // El proxy con Referer (lo que quieres probar)
+	mux.HandleFunc("/test-referer", handleTestOne) // Prueba UNA url con/sin referer
+	mux.HandleFunc("/test-all", handleTestAll)     // Prueba TODAS las del JSON
+	mux.HandleFunc("/", handleStatic)              // Sirve site/
 
-	port := ":8080"
-	fmt.Printf("Servidor iniciado en http://localhost%s\n", port)
+	fmt.Println()
+	fmt.Println("╔══════════════════════════════════════════════════════════════╗")
+	fmt.Println("║  🚀 Servidor de pruebas REFERER                             ║")
+	fmt.Println("╠══════════════════════════════════════════════════════════════╣")
+	fmt.Printf("║  Home:      http://localhost%s/                        ║\n", port)
+	fmt.Printf("║  Detail:    http://localhost%s/detail.html?s=la-odisea ║\n", port)
+	fmt.Printf("║  Test 1:    http://localhost%s/test-referer?url=...    ║\n", port)
+	fmt.Printf("║  Test all:  http://localhost%s/test-all                ║\n", port)
+	fmt.Println("╚══════════════════════════════════════════════════════════════╝")
+	fmt.Println()
+	fmt.Println("👉 Abre http://localhost:8080/  →  el iframe del detalle dispara /e/")
+	fmt.Println("👉 Los logs de cada /e/ aparecerán aquí abajo (200 = ✅, 403 = ❌)")
+	fmt.Println()
+
 	if err := http.ListenAndServe(port, mux); err != nil {
-		log.Fatalf("Error iniciando el servidor: %v", err)
+		log.Fatalf("Error: %v", err)
 	}
 }
 
-// ============================================================
-// PROXY
-// ============================================================
-
-func getBestStreamList(rawList []string) []string {
-	if len(rawList) == 0 {
-		return nil
-	}
-
-	ordered := make([]string, len(rawList))
-	copy(ordered, rawList)
-
-	sort.SliceStable(ordered, func(i, j int) bool {
-		iIsMaster := strings.Contains(ordered[i], "master.m3u8")
-		jIsMaster := strings.Contains(ordered[j], "master.m3u8")
-		if iIsMaster != jIsMaster {
-			return !iIsMaster
-		}
-		return i < j
-	})
-
-	client := &http.Client{Timeout: 2500 * time.Millisecond}
-	var working []string
-	var fallback []string
-
-	for _, rawURL := range ordered {
-		req, err := http.NewRequest("GET", rawURL, nil)
-		if err != nil {
-			fallback = append(fallback, rawURL)
-			continue
-		}
-		req.Header.Set("Referer", "https://sololatino.net/")
-		req.Header.Set("Origin", "https://sololatino.net")
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-
-		resp, err := client.Do(req)
-		if err == nil && resp.StatusCode == http.StatusOK {
-			buf := make([]byte, 64)
-			n, _ := resp.Body.Read(buf)
-			resp.Body.Close()
-
-			if strings.Contains(string(buf[:n]), "#EXTM3U") {
-				working = append(working, rawURL)
-				continue
+// ------- static -------
+func handleStatic(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	if p == "/" || p == "" {
+		for _, f := range []string{"home.html", "index.html"} {
+			full := filepath.Join(siteDir, f)
+			if _, err := os.Stat(full); err == nil {
+				http.ServeFile(w, r, full)
+				return
 			}
-		} else if resp != nil {
-			resp.Body.Close()
 		}
-		fallback = append(fallback, rawURL)
+		http.NotFound(w, r)
+		return
 	}
-
-	finalRaw := append(working, fallback...)
-	var proxied []string
-	for _, u := range finalRaw {
-		proxied = append(proxied, "/proxy?url="+url.QueryEscape(u))
+	clean := filepath.Join(siteDir, filepath.Clean("/"+p))
+	if _, err := os.Stat(clean); err != nil {
+		http.NotFound(w, r)
+		return
 	}
-	return proxied
+	http.ServeFile(w, r, clean)
 }
 
-func handleStreamProxy(w http.ResponseWriter, r *http.Request) {
-	rawURL := r.URL.Query().Get("url")
-	if rawURL == "" {
-		http.Error(w, "URL requerida", http.StatusBadRequest)
-		return
+// ------- /e/ proxy (este es el que prueba el REFERER) -------
+func handleEmbedProxy(w http.ResponseWriter, r *http.Request) {
+	target := "https://embed69.org" + strings.TrimPrefix(r.URL.Path, "/e")
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
 	}
+	log.Printf("[/e/] → %s", target)
 
-	targetURL, err := url.Parse(rawURL)
+	req, err := http.NewRequestWithContext(r.Context(), "GET", target, nil)
 	if err != nil {
-		http.Error(w, "URL inválida", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
 
-	req, err := http.NewRequest("GET", targetURL.String(), nil)
-	if err != nil {
-		http.Error(w, "Error creando petición", http.StatusInternalServerError)
-		return
-	}
-
-	req.Header.Set("Referer", "https://sololatino.net/")
+	// ⚡ EL REFERER QUE ESTAMOS PROBANDO
+	req.Header.Set("Referer", sololatinoReferer)
 	req.Header.Set("Origin", "https://sololatino.net")
-	req.Header.Set("User-Agent", r.UserAgent())
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "es-ES,es;q=0.9,en;q=0.8")
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		http.Error(w, "Error conectando al servidor de video", http.StatusBadGateway)
+		log.Printf("[/e/]   ❌ error: %v", err)
+		http.Error(w, "error conectando a embed69", http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()
 
+	status := resp.StatusCode
+	emoji := "✅"
+	if status != 200 {
+		emoji = "❌"
+	}
+	log.Printf("[/e/]   %s ← %d (%s) clen=%d", emoji, status, resp.Header.Get("Content-Type"), resp.ContentLength)
+
+	// Copiar headers (saltamos los que rompen el iframe)
 	for k, vv := range resp.Header {
-		if strings.EqualFold(k, "Content-Length") {
+		lk := strings.ToLower(k)
+		if lk == "content-length" || lk == "transfer-encoding" || lk == "content-encoding" ||
+			lk == "x-frame-options" || lk == "content-security-policy" || lk == "content-security-policy-report-only" {
 			continue
 		}
 		for _, v := range vv {
@@ -389,207 +130,182 @@ func handleStreamProxy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.WriteHeader(resp.StatusCode)
+	w.WriteHeader(status)
+	io.Copy(w, resp.Body)
+}
 
-	if strings.Contains(resp.Header.Get("Content-Type"), "mpegurl") || strings.HasSuffix(targetURL.Path, ".m3u8") {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		content := string(bodyBytes)
+// ------- test URL con/sin referer -------
+func probe(url string, withReferer bool) (int, int64, string) {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return 0, 0, err.Error()
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	if withReferer {
+		req.Header.Set("Referer", sololatinoReferer)
+		req.Header.Set("Origin", "https://sololatino.net")
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, 0, err.Error()
+	}
+	defer resp.Body.Close()
+	n, _ := io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode, n, ""
+}
 
-		lines := strings.Split(content, "\n")
-		var rewrittenLines []string
-		for _, line := range lines {
-			trimmed := strings.TrimSpace(line)
-			if trimmed != "" && !strings.HasPrefix(trimmed, "#") {
-				relURL, err := url.Parse(trimmed)
-				if err == nil {
-					resolved := targetURL.ResolveReference(relURL).String()
-					rewrittenLines = append(rewrittenLines, "/proxy?url="+url.QueryEscape(resolved))
-				} else {
-					rewrittenLines = append(rewrittenLines, line)
-				}
-			} else if strings.Contains(trimmed, `URI="`) {
-				start := strings.Index(trimmed, `URI="`) + 5
-				end := strings.Index(trimmed[start:], `"`)
-				if end > 0 {
-					uriVal := trimmed[start : start+end]
-					if relURL, err := url.Parse(uriVal); err == nil {
-						resolved := "/proxy?url=" + url.QueryEscape(targetURL.ResolveReference(relURL).String())
-						line = strings.Replace(line, uriVal, resolved, 1)
-					}
-				}
-				rewrittenLines = append(rewrittenLines, line)
-			} else {
-				rewrittenLines = append(rewrittenLines, line)
-			}
-		}
-		w.Write([]byte(strings.Join(rewrittenLines, "\n")))
+type ProbeResult struct {
+	URL            string `json:"url"`
+	WithReferer    int    `json:"with_referer"`
+	WithoutReferer int    `json:"without_referer"`
+	Bytes          int64  `json:"bytes"`
+	Verdict        string `json:"verdict"`
+	Error          string `json:"error,omitempty"`
+}
+
+func handleTestOne(w http.ResponseWriter, r *http.Request) {
+	u := r.URL.Query().Get("url")
+	w.Header().Set("Content-Type", "application/json")
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+
+	if u == "" {
+		enc.Encode(map[string]string{
+			"uso": "GET /test-referer?url=https://embed69.org/f/tt33764258",
+		})
+		return
+	}
+
+	withStatus, withLen, withErr := probe(u, true)
+	withoutStatus, _, withoutErr := probe(u, false)
+
+	res := ProbeResult{URL: u, WithReferer: withStatus, WithoutReferer: withoutStatus, Bytes: withLen}
+	if withErr != "" {
+		res.Error = withErr
+		res.Verdict = "ERROR"
+	} else if withoutErr != "" {
+		res.Verdict = "⚠️  Error sin referer, pero CON referer respondió " + fmt.Sprint(withStatus)
+	} else if withStatus == 200 && withoutStatus != 200 {
+		res.Verdict = "✅ REFERER FUNCIONA (necesario y suficiente)"
+	} else if withStatus == 200 && withoutStatus == 200 {
+		res.Verdict = "⚠️  Ambos 200 (el referer NO es necesario, embed es público)"
+	} else if withStatus != 200 && withoutStatus == 200 {
+		res.Verdict = "❌ REFERER ROMPE (peor con referer que sin él)"
 	} else {
-		io.Copy(w, resp.Body)
+		res.Verdict = fmt.Sprintf("❌ Ambos fallan (%d con ref / %d sin ref)", withStatus, withoutStatus)
 	}
+	enc.Encode(res)
 }
 
-// ============================================================
-// HANDLERS
-// ============================================================
-
-func handleHome(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
+func handleTestAll(w http.ResponseWriter, r *http.Request) {
+	type mCompact struct {
+		S string `json:"s"`
+		T string `json:"t"`
+		E string `json:"e"`
+	}
+	type sCompact struct {
+		S string `json:"s"`
+		T string `json:"t"`
+		Z []struct {
+			N string `json:"n"`
+			E []struct {
+				N string `json:"n"`
+				E string `json:"e"`
+			} `json:"e"`
+		} `json:"z"`
 	}
 
-	dataMu.RLock()
-	m := movies
-	s := series
-	dataMu.RUnlock()
-
-	type FeaturedItem struct {
-		Type string
-		ID   int
-		Info MovieInfo
+	var movies []mCompact
+	var series []sCompact
+	if d, err := os.ReadFile(filepath.Join(siteDir, "movies.json")); err == nil {
+		json.Unmarshal(d, &movies)
+	}
+	if d, err := os.ReadFile(filepath.Join(siteDir, "series.json")); err == nil {
+		json.Unmarshal(d, &series)
 	}
 
-	sortedMovies := make([]Movie, len(m))
-	copy(sortedMovies, m)
-	sort.SliceStable(sortedMovies, func(i, j int) bool {
-		return sortedMovies[i].LastScraped > sortedMovies[j].LastScraped
-	})
-
-	type seriesWithTime struct {
-		S    Series
-		Time int64
+	type item struct{ Label, URL string }
+	var items []item
+	norm := func(e string) string {
+		if strings.HasPrefix(e, "http") {
+			return e
+		}
+		return "https://" + e
 	}
-	seriesTimes := make([]seriesWithTime, len(s))
-	for i, sr := range s {
-		var latest int64
-		for _, season := range sr.Seasons {
-			for _, ep := range season.Episodes {
-				if ep.LastScraped > latest {
-					latest = ep.LastScraped
+	for _, m := range movies {
+		if m.E == "" {
+			continue
+		}
+		items = append(items, item{"🎬 " + m.S, norm(m.E)})
+	}
+	for _, s := range series {
+		for _, se := range s.Z {
+			for _, ep := range se.E {
+				if ep.E == "" {
+					continue
 				}
-			}
-		}
-		seriesTimes[i] = seriesWithTime{S: sr, Time: latest}
-	}
-	sort.SliceStable(seriesTimes, func(i, j int) bool {
-		return seriesTimes[i].Time > seriesTimes[j].Time
-	})
-
-	const maxFeatured = 5
-	featured := []FeaturedItem{}
-	mi, si := 0, 0
-	for len(featured) < maxFeatured && (mi < len(sortedMovies) || si < len(seriesTimes)) {
-		if mi < len(sortedMovies) {
-			featured = append(featured, FeaturedItem{
-				Type: "movie",
-				ID:   sortedMovies[mi].ID,
-				Info: sortedMovies[mi].Info,
-			})
-			mi++
-		}
-		if len(featured) < maxFeatured && si < len(seriesTimes) {
-			featured = append(featured, FeaturedItem{
-				Type: "series",
-				ID:   seriesTimes[si].S.ID,
-				Info: seriesTimes[si].S.Info,
-			})
-			si++
-		}
-	}
-
-	data := map[string]interface{}{
-		"Movies":    m,
-		"Series":    s,
-		"Featured":  featured,
-		"Canonical": absoluteURL(r),
-	}
-	templates.ExecuteTemplate(w, "home.html", data)
-}
-
-func handleMovieDetail(w http.ResponseWriter, r *http.Request) {
-	var id int
-	if _, err := fmt.Sscanf(r.URL.Path, "/movie/%d", &id); err != nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	dataMu.RLock()
-	if id < 0 || id >= len(movies) {
-		dataMu.RUnlock()
-		http.NotFound(w, r)
-		return
-	}
-	m := movies[id]
-	dataMu.RUnlock()
-
-	proxiedList := getBestStreamList(m.M3U8)
-	streamURL := ""
-	if len(proxiedList) > 0 {
-		streamURL = proxiedList[0]
-	}
-
-	data := PageViewData{
-		Info:      m.Info,
-		StreamURL: streamURL,
-		EmbedURL:  m.EmbedURL,
-		M3U8List:  proxiedList,
-		Canonical: absoluteURL(r),
-	}
-	templates.ExecuteTemplate(w, "detail.html", data)
-}
-
-func handleSeriesDetail(w http.ResponseWriter, r *http.Request) {
-	var id int
-	if _, err := fmt.Sscanf(r.URL.Path, "/series/%d", &id); err != nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	dataMu.RLock()
-	if id < 0 || id >= len(series) {
-		dataMu.RUnlock()
-		http.NotFound(w, r)
-		return
-	}
-	s := series[id]
-	dataMu.RUnlock()
-
-	epQuery := r.URL.Query().Get("ep")
-
-	var selectedEp Episode
-	hasEp := false
-	if len(s.Seasons) > 0 && len(s.Seasons[0].Episodes) > 0 {
-		selectedEp = s.Seasons[0].Episodes[0]
-		hasEp = true
-		if epQuery != "" {
-			for _, season := range s.Seasons {
-				for _, ep := range season.Episodes {
-					if ep.Number == epQuery {
-						selectedEp = ep
-						break
-					}
-				}
+				items = append(items, item{fmt.Sprintf("📺 %s T%sE%s", s.S, se.N, ep.N), norm(ep.E)})
 			}
 		}
 	}
 
-	var proxiedList []string
-	streamURL := ""
-	if hasEp {
-		proxiedList = getBestStreamList(selectedEp.M3U8)
-		if len(proxiedList) > 0 {
-			streamURL = proxiedList[0]
+	var results []ProbeResult
+	okWith, okWithout := 0, 0
+	for _, it := range items {
+		ws, wl, we := probe(it.URL, true)
+		ws2, _, _ := probe(it.URL, false)
+		res := ProbeResult{URL: it.URL, WithReferer: ws, WithoutReferer: ws2, Bytes: wl}
+		if we != "" {
+			res.Error = we
+			res.Verdict = "ERROR"
+		} else if ws == 200 && ws2 != 200 {
+			res.Verdict = "✅ REFERER NECESARIO"
+		} else if ws == 200 && ws2 == 200 {
+			res.Verdict = "⚠️  Público (ambos 200)"
+		} else if ws != 200 && ws2 == 200 {
+			res.Verdict = "❌ REFERER ROMPE"
+		} else {
+			res.Verdict = fmt.Sprintf("❌ %d/%d", ws, ws2)
 		}
+		if ws == 200 {
+			okWith++
+		}
+		if ws2 == 200 {
+			okWithout++
+		}
+		results = append(results, res)
+		log.Printf("[test-all] %-50s with=%d without=%d", it.Label, ws, ws2)
 	}
 
-	data := PageViewData{
-		Info:      s.Info,
-		StreamURL: streamURL,
-		EmbedURL:  selectedEp.EmbedURL,
-		M3U8List:  proxiedList,
-		Seasons:   s.Seasons,
-		ActiveEp:  selectedEp.Number,
-		Canonical: absoluteURL(r),
+	w.Header().Set("Content-Type", "application/json")
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.Encode(map[string]interface{}{
+		"total":           len(results),
+		"ok_with_referer": okWith,
+		"ok_without_ref":  okWithout,
+		"veredicto":       verdict(okWith, okWithout, len(results)),
+		"resultados":      results,
+	})
+}
+
+func verdict(okW, okWo, total int) string {
+	if total == 0 {
+		return "sin embeds en los JSON"
 	}
-	templates.ExecuteTemplate(w, "detail.html", data)
+	if okW == total && okWo < total {
+		return "✅ REFERER es OBLIGATORIO y funciona (todos 200 con ref, varios sin)"
+	}
+	if okW == total && okWo == total {
+		return "⚠️  Embed69 es público, el referer no es necesario"
+	}
+	if okW < total && okWo >= total {
+		return "❌ REFERER ROMPE las peticiones, ¡NO lo uses!"
+	}
+	if okW == 0 {
+		return "❌ 0 embeds funcionan — puede que embed69 cambió de host o el slug está mal"
+	}
+	return fmt.Sprintf("⚠️  Parcial: %d/%d con referer, %d/%d sin referer", okW, total, okWo, total)
 }

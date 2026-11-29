@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Detalle - StreamingHub</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+.no-scrollbar::-webkit-scrollbar{display:none}
+.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
+</style>
+</head>
+<body class="bg-[#0b0c10] text-white min-h-screen font-sans selection:bg-red-500">
+
+<div class="w-full bg-black/80 backdrop-blur-md border-b border-white/10 py-2.5 px-4 relative z-30">
+  <div id="top-banners-scroll" class="max-w-6xl mx-auto flex items-center gap-4 overflow-x-auto no-scrollbar"></div>
+</div>
+
+<div id="hero" class="relative w-full h-[55vh] bg-cover bg-center bg-gray-900">
+  <div class="absolute inset-0 bg-gradient-to-t from-[#0b0c10] via-[#0b0c10]/70 to-black/30"></div>
+  <div class="absolute top-6 left-6 z-20">
+    <a href="./" class="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-xl text-sm backdrop-blur-md border border-white/10 transition inline-flex items-center gap-2">
+      <span>←</span> Volver al catálogo
+    </a>
+  </div>
+</div>
+
+<div class="max-w-6xl mx-auto px-6 -mt-40 relative z-10 pb-20 space-y-12" id="content">
+  <div class="text-center py-20 text-gray-400">Cargando...</div>
+</div>
+
+<script>
+const TMDB = 'https://image.tmdb.org/t/p/original';
+const img = p => !p ? '' : (p.startsWith('/') ? TMDB + p : p);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* embed → /e/f/ttXXX (proxy Netlify) o https://embed69.org/f/ttXXX (file://) */
+const embedSrc = e => {
+  if (!e) return '';
+  const url = e.startsWith('http') ? e : 'https://' + e;
+  if (location.protocol === 'file:') return url;
+  try {
+    const u = new URL(url);
+    if (u.hostname === 'embed69.org') return '/e' + u.pathname + u.search;
+    return url;
+  } catch { return url; }
+};
+
+async function loadData() {
+  const dm = document.getElementById('dm');
+  const ds = document.getElementById('ds');
+  if (dm && ds) {
+    try {
+      return { movies: JSON.parse(dm.textContent || '[]'), series: JSON.parse(ds.textContent || '[]') };
+    } catch (e) { console.error('JSON inline corrupto', e); }
+  }
+  const [m, s] = await Promise.all([
+    fetch('movies.json').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('series.json').then(r => r.ok ? r.json() : []).catch(() => []),
+  ]);
+  return { movies: m, series: s };
+}
+
+/* --------- ADS --------- */
+function adBanners() {
+  const c = document.getElementById('top-banners-scroll');
+  if (!c) return;
+  const html = `<!DOCTYPE html><html><body style="margin:0;padding:0;overflow:hidden;background:transparent;">
+    <script>atOptions={'key':'f5307c4bdc1d204dcbdfd3bc960926c0','format':'iframe','height':50,'width':320,'params':{}};<\/script>
+    <script src="https://bancadeltempoidea.org/22/f5307c4bdc1d204dcbdfd3bc960926c0"><\/script>
+  </body></html>`;
+  for (let i = 0; i < 5; i++) {
+    const w = document.createElement('div');
+    w.className = 'flex-none w-[320px] h-[50px] rounded-lg overflow-hidden bg-white/5 border border-white/10';
+    const f = document.createElement('iframe');
+    f.width='320'; f.height='50'; f.style.border='none'; f.scrolling='no'; f.srcdoc = html;
+    w.appendChild(f); c.appendChild(w);
+  }
+}
+const ad300 = () => `<div class="bg-white/[0.02] border border-white/5 rounded-2xl p-4 flex flex-col items-center">
+  <span class="text-[10px] uppercase tracking-widest text-gray-600 mb-3">Publicidad</span>
+  <div class="w-[300px] h-[250px] bg-white/5 rounded-xl overflow-hidden flex items-center justify-center border border-white/5" data-ad="300"></div>
+</div>`;
+function renderMidAd(slot) {
+  if (!slot) return;
+  const html = `<!DOCTYPE html><html><body style="margin:0;padding:0;overflow:hidden;background:transparent;">
+    <script>atOptions={'key':'328b0efc250aae8fe7a6d83179a25bd6','format':'iframe','height':250,'width':300,'params':{}};<\/script>
+    <script src="https://bancadeltempoidea.org/22/328b0efc250aae8fe7a6d83179a25bd6"><\/script>
+  </body></html>`;
+  const f = document.createElement('iframe');
+  f.width='300'; f.height='250'; f.style.border='none'; f.scrolling='no'; f.srcdoc = html;
+  slot.appendChild(f);
+}
+
+/* --------- SHARED RENDER --------- */
+const ratingsHtml = r => (r || []).map(x =>
+  `<span class="px-3 py-1 bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 rounded-full text-xs font-bold">${esc(x)}</span>`).join('');
+
+const catsHtml = c => (c || []).map(x =>
+  `<span class="px-3 py-1 bg-red-600/20 border border-red-500/30 text-red-400 rounded-full text-xs font-semibold">${esc(x)}</span>`).join('');
+
+const extrasHtml = x => !x ? '' : `<div class="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">${Object.entries(x).map(([k, v]) => `
+  <div class="bg-white/5 border border-white/10 rounded-lg p-2.5">
+    <span class="block text-[10px] uppercase tracking-wider text-gray-400">${esc(k)}</span>
+    <span class="text-xs font-semibold text-gray-200">${esc(v)}</span>
+  </div>`).join('')}</div>`;
+
+const castHtml = m => !m || !m.length ? '' : `
+  <section class="space-y-4">
+    <h2 class="text-xl font-bold border-l-4 border-red-500 pl-3">Reparto</h2>
+    <div class="flex gap-4 overflow-x-auto pb-4 no-scrollbar">
+      ${m.map(p => `<div class="flex-none w-32 bg-white/5 border border-white/10 rounded-xl overflow-hidden">
+        <img src="${img(p.i)}" alt="${esc(p.n)}" loading="lazy" class="w-full h-36 object-cover bg-gray-800">
+        <div class="p-2.5">
+          <p class="text-xs font-bold truncate">${esc(p.n)}</p>
+          ${p.c ? `<p class="text-[11px] text-gray-400 truncate">${esc(p.c)}</p>` : ''}
+        </div>
+      </div>`).join('')}
+    </div>
+  </section>`;
+
+const galleryHtml = g => !g || !g.length ? '' : `
+  <section class="space-y-4">
+    <h2 class="text-xl font-bold border-l-4 border-red-500 pl-3">Galería</h2>
+    <div class="flex gap-3 overflow-x-auto pb-4 no-scrollbar">
+      ${g.map(src => `<div class="flex-none w-56 aspect-video bg-white/5 border border-white/10 rounded-xl overflow-hidden">
+        <img src="${img(src)}" loading="lazy" class="w-full h-full object-cover">
+      </div>`).join('')}
+    </div>
+  </section>`;
+
+const headerHtml = item => `
+  <div class="flex flex-col md:flex-row gap-8 items-start">
+    <img src="${img(item.p)}" alt="${esc(item.t)}" class="w-64 aspect-[2/3] rounded-2xl shadow-2xl border border-white/10 object-cover mx-auto md:mx-0">
+    <div class="space-y-4 flex-1">
+      ${item.l
+        ? `<img src="${img(item.l)}" alt="${esc(item.t)}" class="max-h-24 object-contain mb-2">`
+        : `<h1 class="text-4xl font-black">${esc(item.t)}</h1>`}
+      ${item.o && item.o !== item.t ? `<p class="text-gray-500 text-xs">${esc(item.o)}</p>` : ''}
+      ${item.h ? `<p class="text-gray-400 italic text-sm">${esc(item.h)}</p>` : ''}
+      <div class="flex flex-wrap items-center gap-2">
+        ${(item.a || []).map(b => `<span class="px-2 py-0.5 bg-white/5 border border-white/10 text-gray-300 rounded text-[10px] font-bold uppercase tracking-wider">${esc(b)}</span>`).join('')}
+        ${ratingsHtml(item.r)}
+        ${catsHtml(item.c)}
+      </div>
+      <p class="text-gray-300 leading-relaxed text-sm md:text-base">${esc(item.d)}</p>
+      ${extrasHtml(item.x)}
+    </div>
+  </div>
+`;
+
+/* --------- MOVIE PLAYER --------- */
+function moviePlayerHtml(item) {
+  const src = embedSrc(item.e);
+  if (!src) return '';
+  return `
+    <section class="space-y-3">
+      <h3 class="font-bold text-xl border-l-4 border-red-500 pl-3">Reproductor</h3>
+      <div class="aspect-video bg-black rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+        <iframe src="${esc(src)}" allowfullscreen referrerpolicy="no-referrer" class="w-full h-full border-0"></iframe>
+      </div>
+    </section>`;
+}
+
+/* --------- SERIES (seasons + episodes) --------- */
+function seriesHtml(item, slug, epParam) {
+  const seasons = item.z || [];
+  let activeEp = null, activeSeason = null;
+
+  if (seasons.length) {
+    if (epParam) {
+      for (const s of seasons) {
+        for (const e of s.e) {
+          if (e.n === epParam) { activeEpisode = e; activeSeason = s; break; }
+        }
+        if (activeEpisode) break;
+      }
+    }
+    if (!activeEpisode && seasons[0].e.length) {
+      activeSeason = seasons[0];
+      activeEpisode = seasons[0].e[0];
+    }
+  }
+
+  const activeEpNum = activeEpisode ? activeEpisode.n : '';
+
+  let playerHtml = '';
+  if (activeEpisode) {
+    const src = embedSrc(activeEpisode.e);
+    playerHtml = `
+      <section class="space-y-3">
+        <h3 class="font-bold text-xl border-l-4 border-red-500 pl-3">
+          Reproductor · <span class="text-red-400">T${esc(activeSeason.n)} · E${esc(activeEpisode.n)}</span>
+          ${activeEpisode.t ? `<span class="text-gray-400 text-sm font-normal ml-2">${esc(activeEpisode.t)}</span>` : ''}
+        </h3>
+        ${src
+          ? `<div class="aspect-video bg-black rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+              <iframe src="${esc(src)}" allowfullscreen referrerpolicy="no-referrer" class="w-full h-full border-0"></iframe>
+            </div>`
+          : `<div class="aspect-video bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center text-gray-400 text-sm">Episodio sin fuente disponible</div>`}
+      </section>`;
+  }
+
+  const seasonsHtml = seasons.map(season => `
+    <div class="space-y-3">
+      <h3 class="text-lg font-semibold text-gray-300 flex items-center gap-2">
+        <span>Temporada ${esc(season.n)}</span>
+        <span class="text-xs font-normal text-gray-400 bg-white/5 px-2 py-0.5 rounded-full border border-white/10">${season.e.length} episodios</span>
+      </h3>
+      <div class="relative">
+        <div class="flex gap-3 overflow-x-auto pb-4 no-scrollbar" style="scroll-snap-type:x proximity">
+          ${season.e.map(ep => `
+            <a href="?s=${encodeURIComponent(slug)}&type=series&ep=${encodeURIComponent(ep.n)}"
+               style="scroll-snap-align:start"
+               class="group flex-none w-44 p-4 rounded-2xl border transition-all duration-200 ${
+                 ep.n === activeEpNum
+                   ? 'bg-red-600/20 border-red-500 text-white shadow-lg shadow-red-500/20'
+                   : 'bg-white/5 hover:bg-white/10 border-white/10 text-gray-300 hover:border-white/20'
+               }">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-3xl font-black leading-none ${
+                  ep.n === activeEpNum ? 'text-red-400' : 'text-gray-600 group-hover:text-red-400 transition-colors'
+                }">${esc(ep.n)}</span>
+                ${ep.n === activeEpNum
+                  ? `<span class="text-[9px] uppercase font-bold bg-red-500 text-white px-1.5 py-0.5 rounded">Viendo</span>`
+                  : `<svg class="w-5 h-5 text-gray-600 group-hover:text-red-400 transition-colors" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`}
+              </div>
+              <p class="text-xs font-medium line-clamp-2 leading-snug">${esc(ep.t || 'Episodio ' + ep.n)}</p>
+            </a>
+          `).join('')}
+        </div>
+        <div class="absolute right-0 top-0 bottom-4 w-16 bg-gradient-to-l from-[#0b0c10] to-transparent pointer-events-none"></div>
+      </div>
+    </div>
+  `).join('');
+
+  return `
+    ${playerHtml}
+    ${seasons.length ? `
+      <section class="space-y-6">
+        <h2 class="text-2xl font-bold border-l-4 border-red-500 pl-3">Episodios</h2>
+        ${seasonsHtml}
+      </section>` : ''}`;
+}
+
+/* --------- SEO / OG dinámico --------- */
+function setMeta(item) {
+  document.title = `${item.t} - StreamingHub`;
+  const set = (attr, name, content) => {
+    let el = document.querySelector(`meta[${attr}="${name}"]`);
+    if (!el) { el = document.createElement('meta'); el.setAttribute(attr, name); document.head.appendChild(el); }
+    el.setAttribute('content', content);
+  };
+  const ogImg = img(item.b || item.p);
+  const desc = (item.d || '').slice(0, 200);
+  set('name', 'description', desc);
+  set('property', 'og:type', 'video.movie');
+  set('property', 'og:url', location.href);
+  set('property', 'og:title', item.t);
+  set('property', 'og:description', desc);
+  set('property', 'og:image', ogImg);
+  set('name', 'twitter:card', 'summary_large_image');
+  set('name', 'twitter:title', item.t);
+  set('name', 'twitter:description', desc);
+  set('name', 'twitter:image', ogImg);
+  let canon = document.querySelector('link[rel="canonical"]');
+  if (!canon) { canon = document.createElement('link'); canon.rel = 'canonical'; document.head.appendChild(canon); }
+  canon.href = location.origin + location.pathname + `?s=${encodeURIComponent(item.s)}${item.z ? '&type=series' : ''}`;
+}
+
+/* --------- NOT FOUND --------- */
+const notFound = () => `
+  <div class="text-center py-20">
+    <p class="text-gray-400 text-lg mb-6">No se encontró el contenido solicitado.</p>
+    <a href="./" class="px-6 py-3 bg-red-600 hover:bg-red-500 rounded-lg font-bold inline-block">Volver al catálogo</a>
+  </div>`;
+
+/* --------- INIT --------- */
+(async function () {
+  adBanners();
+
+  const params = new URLSearchParams(location.search);
+  const slug = params.get('s');
+  const type = params.get('type');
+  const epParam = params.get('ep');
+  const container = document.getElementById('content');
+
+  if (!slug) { container.innerHTML = notFound(); return; }
+
+  let { movies, series } = await loadData();
+
+  let item = null, isSeries = false;
+
+  // Preferencia por el tipo del URL, y fallback en el otro array
+  if (type === 'series') {
+    item = series.find(x => x.s === slug);
+    isSeries = !!item;
+  }
+  if (!item) {
+    item = movies.find(x => x.s === slug);
+    if (item) isSeries = false;
+    else {
+      item = series.find(x => x.s === slug);
+      isSeries = !!item;
+    }
+  }
+
+  if (!item) { container.innerHTML = notFound(); return; }
+
+  // Hero background + meta
+  document.getElementById('hero').style.backgroundImage = `url('${img(item.b || item.p)}')`;
+  setMeta(item);
+
+  const parts = [];
+  parts.push(headerHtml(item));
+  parts.push(isSeries ? seriesHtml(item, slug, epParam) : moviePlayerHtml(item));
+  parts.push(ad300());
+  parts.push(castHtml(item.m));
+  parts.push(galleryHtml(item.g));
+  parts.push(`<div class="bg-white/[0.02] border border-white/5 rounded-2xl p-4">
+    <span class="text-[10px] uppercase tracking-widest text-gray-600 mb-3 block text-center">Publicidad</span>
+    <div id="container-dd7766aa471a26dea81ee4741103cdb5" class="w-full"></div>
+  </div>`);
+
+  container.innerHTML = parts.filter(Boolean).join('');
+
+  // Ad 300x250
+  const slot = document.querySelector('[data-ad="300"]');
+  if (slot) renderMidAd(slot);
+
+  // Native banner
+  const native = document.getElementById('container-dd7766aa471a26dea81ee4741103cdb5');
+  if (native) {
+    const s = document.createElement('script');
+    s.async = true;
+    s.setAttribute('data-cfasync', 'false');
+    s.src = 'https://bancadeltempoidea.org/21/dd7766aa471a26dea81ee4741103cdb5';
+    native.appendChild(s);
+  }
+})();
+</script>
+</body>
+</html>

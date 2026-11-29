@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StreamingHub - Catálogo</title>
+<meta name="description" content="Explora el catálogo de películas y series. Estrenos, clásicos y más.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="StreamingHub - Catálogo">
+<meta property="og:description" content="Explora el catálogo de películas y series.">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+.no-scrollbar::-webkit-scrollbar{display:none}
+.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
+.line-clamp-3{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+</style>
+</head>
+<body class="bg-[#0b0c10] text-white min-h-screen font-sans selection:bg-red-500">
+
+<header class="p-6 border-b border-white/10 flex flex-col sm:flex-row justify-between items-center gap-4 backdrop-blur-xl bg-black/45 sticky top-0 z-50">
+  <a href="./" class="text-2xl font-black tracking-wider text-red-500">STREAMING<span class="text-white">HUB</span></a>
+  <div class="w-full sm:w-96 relative">
+    <input type="text" id="searchInput" placeholder="Buscar películas o series..."
+      class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-red-500 transition">
+    <span class="absolute right-3 top-2.5 text-gray-400 text-xs">🔍</span>
+  </div>
+  <div class="text-xs text-gray-400 hidden sm:block" id="stats"></div>
+</header>
+
+<div class="max-w-7xl mx-auto px-6 pt-5">
+  <div id="top-banners-scroll" class="flex items-center gap-4 overflow-x-auto no-scrollbar pb-2"></div>
+</div>
+
+<section id="heroCarousel" class="relative w-full h-[75vh] min-h-[520px] overflow-hidden bg-black -mt-2 hidden"></section>
+
+<main class="max-w-7xl mx-auto p-6 space-y-12">
+  <section id="moviesSection">
+    <h2 class="text-xl font-bold mb-6 border-l-4 border-red-500 pl-3">Películas</h2>
+    <div id="moviesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6"></div>
+  </section>
+  <section id="seriesSection">
+    <h2 class="text-xl font-bold mb-6 border-l-4 border-red-500 pl-3">Series / Doramas</h2>
+    <div id="seriesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6"></div>
+  </section>
+  <div id="noResults" class="hidden text-center py-20 text-gray-400 text-lg">No se encontraron películas o series con ese nombre.</div>
+  <div class="bg-white/[0.02] border border-white/5 rounded-2xl p-4">
+    <span class="text-[10px] uppercase tracking-widest text-gray-600 mb-3 block text-center">Publicidad</span>
+    <div id="native-ad" class="w-full"></div>
+  </div>
+</main>
+
+<script>
+const TMDB = 'https://image.tmdb.org/t/p/original';
+const img = p => !p ? '' : (p.startsWith('/') ? TMDB + p : p);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const score = r => r && r[0] ? r[0].split('\n')[0].trim() : '';
+
+async function loadData() {
+  const dm = document.getElementById('dm');
+  const ds = document.getElementById('ds');
+  if (dm && ds) {
+    try {
+      return { movies: JSON.parse(dm.textContent || '[]'), series: JSON.parse(ds.textContent || '[]') };
+    } catch (e) { console.error('JSON inline corrupto', e); }
+  }
+  const [m, s] = await Promise.all([
+    fetch('movies.json').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('series.json').then(r => r.ok ? r.json() : []).catch(() => []),
+  ]);
+  return { movies: m, series: s };
+}
+
+function card(item, type) {
+  return `<a href="detail.html?s=${encodeURIComponent(item.s)}&type=${type}"
+    class="movie-card group relative bg-white/5 border border-white/10 rounded-xl overflow-hidden shadow-lg transition-all duration-300 hover:scale-105 hover:border-red-500/50 hover:shadow-2xl"
+    data-title="${esc((item.t||'').toLowerCase())}">
+    <div class="aspect-[2/3] w-full overflow-hidden bg-gray-900 relative">
+      <img src="${img(item.p)}" alt="${esc(item.t)}" loading="lazy" class="w-full h-full object-cover group-hover:opacity-90 transition-opacity">
+      ${score(item.r) ? `<span class="absolute top-2 right-2 px-2 py-1 text-[11px] font-bold bg-black/75 backdrop-blur-md rounded-md border border-white/10 text-yellow-400">${esc(score(item.r))}</span>` : ''}
+    </div>
+    <div class="p-4">
+      <h3 class="font-semibold text-sm truncate group-hover:text-red-400 transition-colors">${esc(item.t)}</h3>
+      <p class="text-xs text-gray-400 mt-1 truncate">${esc((item.c||[]).slice(0,3).join(' · '))}</p>
+    </div>
+  </a>`;
+}
+
+const adSlot = () => `<div class="col-span-2 flex items-center justify-center ad-slot-300x250"></div>`;
+
+function renderGrid(container, items, type) {
+  if (!container) return;
+  const html = [];
+  items.forEach((it, idx) => {
+    html.push(card(it, type));
+    if (idx % 3 === 2) html.push(adSlot());
+  });
+  if (items.length > 0 && items.length < 3) html.push(adSlot());
+  container.innerHTML = html.join('');
+}
+
+/* --- HERO --- */
+let heroTimer, heroCurrent = 0, heroCount = 0;
+function renderHero(items) {
+  const hero = document.getElementById('heroCarousel');
+  if (!hero || !items.length) return;
+  hero.classList.remove('hidden');
+  hero.innerHTML = items.map((it, idx) => `
+    <div class="hero-slide absolute inset-0 transition-opacity duration-1000 ease-in-out ${idx===0?'opacity-100':'opacity-0 pointer-events-none'}">
+      <div class="absolute inset-0 bg-cover bg-center scale-105" style="background-image:url('${img(it.b||it.p)}')"></div>
+      <div class="absolute inset-0 bg-gradient-to-r from-[#0b0c10] via-[#0b0c10]/80 md:via-[#0b0c10]/50 to-transparent"></div>
+      <div class="absolute inset-0 bg-gradient-to-t from-[#0b0c10] via-transparent to-transparent"></div>
+      <div class="absolute inset-0 max-w-7xl mx-auto px-6 md:px-10 flex flex-col justify-end pb-20 md:pb-28">
+        <div class="max-w-2xl space-y-4">
+          ${it.l ? `<img src="${img(it.l)}" alt="${esc(it.t)}" class="max-h-24 md:max-h-36 object-contain drop-shadow-2xl">`
+                 : `<h1 class="text-4xl md:text-6xl font-black drop-shadow-2xl leading-tight">${esc(it.t)}</h1>`}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs md:text-sm">
+            <span class="px-2 py-0.5 ${it.e?'bg-red-600':'bg-purple-600'} text-white text-[10px] font-black rounded tracking-wider">${it.e?'PELÍCULA':'SERIE'}</span>
+            ${(it.r||[]).map(r => `<span class="text-yellow-400 font-bold">${esc(r.split('\n')[0])}</span>`).join('')}
+            <span class="text-gray-300">${esc((it.c||[]).join(' · '))}</span>
+          </div>
+          ${it.h ? `<p class="text-gray-200 italic text-sm drop-shadow">${esc(it.h)}</p>` : ''}
+          <p class="text-gray-300 text-sm md:text-base line-clamp-3 max-w-xl drop-shadow">${esc(it.d)}</p>
+          <div class="flex flex-wrap gap-3 pt-2">
+            <a href="detail.html?s=${encodeURIComponent(it.s)}"
+              class="px-6 py-3 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold flex items-center gap-2 transition shadow-xl shadow-red-600/40 hover:scale-105">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Reproducir
+            </a>
+            <a href="detail.html?s=${encodeURIComponent(it.s)}"
+              class="px-6 py-3 bg-white/20 hover:bg-white/30 backdrop-blur-md text-white rounded-lg font-bold flex items-center gap-2 transition border border-white/20">
+              Más info
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>`).join('') + `
+    <button onclick="heroPrev()" aria-label="Anterior" class="absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/50 hover:bg-black/80 backdrop-blur border border-white/10 flex items-center justify-center text-white transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+    </button>
+    <button onclick="heroNext()" aria-label="Siguiente" class="absolute right-3 md:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/50 hover:bg-black/80 backdrop-blur border border-white/10 flex items-center justify-center text-white transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <div class="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex gap-2">
+      ${items.map((_, i) => `<button data-dot-index="${i}" class="hero-dot h-1 rounded-full transition-all duration-300 ${i===0?'w-10 bg-red-500':'w-6 bg-white/30 hover:bg-white/50'}"></button>`).join('')}
+    </div>`;
+  initHero(items.length);
+}
+
+function initHero(count) {
+  heroCount = count; heroCurrent = 0;
+  const slides = document.querySelectorAll('.hero-slide');
+  const dots = document.querySelectorAll('.hero-dot');
+  const show = idx => {
+    slides.forEach((s, i) => {
+      if (i === idx) { s.classList.remove('opacity-0','pointer-events-none'); s.classList.add('opacity-100'); }
+      else { s.classList.add('opacity-0','pointer-events-none'); s.classList.remove('opacity-100'); }
+    });
+    dots.forEach((d, i) => {
+      if (i === idx) { d.classList.add('w-10','bg-red-500'); d.classList.remove('w-6','bg-white/30'); }
+      else { d.classList.remove('w-10','bg-red-500'); d.classList.add('w-6','bg-white/30'); }
+    });
+    heroCurrent = idx;
+  };
+  const reset = () => {
+    clearInterval(heroTimer);
+    if (heroCount > 1) heroTimer = setInterval(() => show((heroCurrent + 1) % heroCount), 8000);
+  };
+  window.heroNext = () => { show((heroCurrent + 1) % heroCount); reset(); };
+  window.heroPrev = () => { show((heroCurrent - 1 + heroCount) % heroCount); reset(); };
+  dots.forEach(d => d.addEventListener('click', () => {
+    const i = parseInt(d.dataset.dotIndex, 10);
+    if (!isNaN(i)) { show(i); reset(); }
+  }));
+  const el = document.getElementById('heroCarousel');
+  if (el) { el.addEventListener('mouseenter', () => clearInterval(heroTimer)); el.addEventListener('mouseleave', reset); }
+  reset();
+}
+
+/* --- ADS --- */
+function renderBanners() {
+  const c = document.getElementById('top-banners-scroll');
+  if (!c) return;
+  const html = `<!DOCTYPE html><html><body style="margin:0;padding:0;overflow:hidden;background:transparent;">
+    <script>atOptions={'key':'f5307c4bdc1d204dcbdfd3bc960926c0','format':'iframe','height':50,'width':320,'params':{}};<\/script>
+    <script src="https://bancadeltempoidea.org/22/f5307c4bdc1d204dcbdfd3bc960926c0"><\/script>
+  </body></html>`;
+  for (let i = 0; i < 5; i++) {
+    const w = document.createElement('div');
+    w.className = 'flex-none w-[320px] h-[50px] rounded-lg overflow-hidden bg-white/5 border border-white/10';
+    const f = document.createElement('iframe');
+    f.width='320'; f.height='50'; f.style.border='none'; f.scrolling='no'; f.srcdoc = html;
+    w.appendChild(f); c.appendChild(w);
+  }
+}
+function renderMidAds() {
+  const slots = document.querySelectorAll('.ad-slot-300x250');
+  if (!slots.length) return;
+  const html = `<!DOCTYPE html><html><body style="margin:0;padding:0;overflow:hidden;background:transparent;">
+    <script>atOptions={'key':'328b0efc250aae8fe7a6d83179a25bd6','format':'iframe','height':250,'width':300,'params':{}};<\/script>
+    <script src="https://bancadeltempoidea.org/22/328b0efc250aae8fe7a6d83179a25bd6"><\/script>
+  </body></html>`;
+  slots.forEach(slot => {
+    const f = document.createElement('iframe');
+    f.width='300'; f.height='250'; f.style.border='none'; f.scrolling='no'; f.srcdoc = html;
+    slot.appendChild(f);
+  });
+}
+
+/* --- INIT --- */
+(async function () {
+  const { movies, series } = await loadData();
+  document.getElementById('stats').textContent = `${movies.length} Películas · ${series.length} Series`;
+
+  // Featured: 3 últimas películas + 2 últimas series (el scraper añade al final)
+  const fm = movies.slice(-3).reverse();
+  const fs = series.slice(-2).reverse();
+  const featured = [];
+  for (let i = 0; i < 3; i++) {
+    if (fm[i]) featured.push(fm[i]);
+    if (fs[i]) featured.push(fs[i]);
+  }
+  renderHero(featured.slice(0, 5));
+
+  renderGrid(document.getElementById('moviesGrid'), movies, 'movie');
+  renderGrid(document.getElementById('seriesGrid'), series, 'series');
+
+  renderBanners();
+  renderMidAds();
+
+  const native = document.getElementById('native-ad');
+  if (native) {
+    native.id = 'container-dd7766aa471a26dea81ee4741103cdb5';
+    const s = document.createElement('script');
+    s.async = true; s.setAttribute('data-cfasync', 'false');
+    s.src = 'https://bancadeltempoidea.org/21/dd7766aa471a26dea81ee4741103cdb5';
+    native.appendChild(s);
+  }
+
+  document.getElementById('searchInput').addEventListener('input', e => {
+    const term = e.target.value.toLowerCase().trim();
+    let vm = 0, vs = 0;
+    document.querySelectorAll('#moviesGrid .movie-card').forEach(c => {
+      const ok = c.dataset.title.includes(term);
+      c.style.display = ok ? '' : 'none';
+      if (ok) vm++;
+    });
+    document.querySelectorAll('#seriesGrid .movie-card').forEach(c => {
+      const ok = c.dataset.title.includes(term);
+      c.style.display = ok ? '' : 'none';
+      if (ok) vs++;
+    });
+    document.getElementById('moviesSection').style.display = vm > 0 ? '' : 'none';
+    document.getElementById('seriesSection').style.display = vs > 0 ? '' : 'none';
+    document.getElementById('noResults').classList.toggle('hidden', vm > 0 || vs > 0);
+  });
+})();
+</script>
+</body>
+</html>
