@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: streaminghub
+    runtime: node # o python, docker, static, etc.
+    plan: free # o starter, 0.5c-512mb, 1c-2g, etc.
+    buildCommand: npm install && npm run build
+    preDeployCommand: npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: SECRET_KEY
+        generateValue: true
+      - key: API_KEY
+        sync: false
