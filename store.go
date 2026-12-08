@@ -9,13 +9,121 @@ import (
 	"sync"
 )
 
+// ⚠️ Ya NO usamos scraped_data: los JSON viven directamente en site/
+//    junto al index.html que los incrusta.
 const (
-	dataDir    = "scraped_data"
-	moviesFile = dataDir + "/movies.json"
-	seriesFile = dataDir + "/series.json"
+	dataDir     = siteDir // siteDir = "site" (definido en compact.go)
+	moviesFile  = dataDir + "/movies.json"
+	seriesFile  = dataDir + "/series.json"
+	animesFile  = dataDir + "/animes.json"
+	doramasFile = dataDir + "/doramas.json"
 )
 
 var storageMu sync.Mutex
+
+func SeriesFileFor(kind string) string {
+	switch kind {
+	case "anime":
+		return animesFile
+	case "dorama":
+		return doramasFile
+	default:
+		return seriesFile
+	}
+}
+
+func KindFromCategory(category string) string {
+	switch strings.ToLower(strings.TrimSpace(category)) {
+	case "animes":
+		return "anime"
+	case "doramas":
+		return "dorama"
+	default:
+		return "series"
+	}
+}
+
+// appendOrUpdateSeriesTo: versión "completa" (mueve entre archivos + merge).
+// Úsala para el PRIMER guardado de una serie.
+func appendOrUpdateSeriesTo(series SeriesData, kind string) {
+	storageMu.Lock()
+	defer storageMu.Unlock()
+	ensureDataDir()
+	series.Info.URL = cleanCanonicalURL(series.Info.URL)
+
+	destFile := SeriesFileFor(kind)
+
+	for _, f := range []string{seriesFile, animesFile, doramasFile} {
+		if f == destFile {
+			continue
+		}
+		list := loadSeriesFrom(f)
+		if len(list) == 0 {
+			continue
+		}
+		filtered := make([]SeriesData, 0, len(list))
+		moved := false
+		for _, s := range list {
+			if sameURL(s.Info.URL, series.Info.URL) {
+				log.Printf("↪️  Moviendo %s de %s → %s", series.Info.URL, f, destFile)
+				moved = true
+				continue
+			}
+			filtered = append(filtered, s)
+		}
+		if moved {
+			saveSeriesTo(f, filtered)
+		}
+	}
+
+	dest := loadSeriesFrom(destFile)
+	updated := false
+	for i := range dest {
+		if sameURL(dest[i].Info.URL, series.Info.URL) {
+			mergeSeriesInfo(&dest[i].Info, series.Info)
+			dest[i].Seasons = mergeSeasons(dest[i].Seasons, series.Seasons)
+			updated = true
+			log.Printf("🔁 Actualizada (%s): %s", kind, destFile)
+			break
+		}
+	}
+	if !updated {
+		dest = append(dest, series)
+		log.Printf("➕ Nueva serie (%s) → %s", kind, destFile)
+	}
+	saveSeriesTo(destFile, dest)
+}
+
+// updateSeriesInPlace: igual que appendOrUpdateSeriesTo pero SOLO toca el
+// archivo destino (no busca en los otros). Mucho más rápido — úsala para
+// guardados incrementales dentro de la misma sesión de scraping, cuando ya
+// sabes que la serie está en su archivo correcto.
+func updateSeriesInPlace(series SeriesData, kind string) {
+	storageMu.Lock()
+	defer storageMu.Unlock()
+	ensureDataDir()
+	series.Info.URL = cleanCanonicalURL(series.Info.URL)
+
+	destFile := SeriesFileFor(kind)
+	dest := loadSeriesFrom(destFile)
+	updated := false
+	for i := range dest {
+		if sameURL(dest[i].Info.URL, series.Info.URL) {
+			mergeSeriesInfo(&dest[i].Info, series.Info)
+			dest[i].Seasons = mergeSeasons(dest[i].Seasons, series.Seasons)
+			updated = true
+			break
+		}
+	}
+	if !updated {
+		dest = append(dest, series)
+	}
+	saveSeriesTo(destFile, dest)
+}
+
+func appendOrUpdateSeries(series SeriesData) {
+	appendOrUpdateSeriesTo(series, "series")
+}
 
 func ensureDataDir() {
 	if err := os.MkdirAll(dataDir, 0755); err != nil {
@@ -283,32 +391,4 @@ func mergeSeasons(dst, src []Season) []Season {
 		}
 	}
 	return dst
-}
-
-func appendOrUpdateSeries(series SeriesData) {
-	storageMu.Lock()
-	defer storageMu.Unlock()
-	ensureDataDir()
-
-	series.Info.URL = cleanCanonicalURL(series.Info.URL)
-
-	allSeries := loadSeries()
-
-	updated := false
-	for i := range allSeries {
-		if sameURL(allSeries[i].Info.URL, series.Info.URL) {
-			mergeSeriesInfo(&allSeries[i].Info, series.Info)
-			allSeries[i].Seasons = mergeSeasons(allSeries[i].Seasons, series.Seasons)
-			updated = true
-			log.Printf("🔁 Serie actualizada: %s", allSeries[i].Info.URL)
-			break
-		}
-	}
-	if !updated {
-		allSeries = append(allSeries, series)
-		log.Printf("➕ Nueva serie agregada: %s", series.Info.URL)
-	}
-
-	saveSeries(allSeries)
-	log.Printf("💾 Lista de series: %d total (→ %s)", len(allSeries), seriesFile)
 }

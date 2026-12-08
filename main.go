@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -30,10 +31,13 @@ func main() {
 	fmt.Println("========================================")
 	fmt.Println("      🕷️ SCRAPER SOLOLATINO 🕷️")
 	fmt.Println("========================================")
-	migrateExisting() // deja los JSON existentes en 1 línea / claves de 1 letra
+	migrateExisting()
 
+	fmt.Println()
 	fmt.Println("1) Una URL de película o serie")
-	fmt.Println("2) Portada + primera página de /peliculas y /series")
+fmt.Println("2) Portada + primera página de /peliculas, /series, /animes y /doramas (rápido)")
+	fmt.Println("3) Scrapear una CATEGORÍA página por página (peliculas/series/animes/doramas)")
+	fmt.Println("4) Reparar embeds faltantes (lee JSON y busca solo lo que falta)")
 	fmt.Print("👉 Opción [2]: ")
 	opt, _ := reader.ReadString('\n')
 	opt = strings.TrimSpace(opt)
@@ -41,8 +45,11 @@ func main() {
 		opt = "2"
 	}
 
-	var url string
+	var url, category string
 	var isMovie, isSerie bool
+	startPage, endPage := 1, 999
+	repairMode := 3
+
 	switch opt {
 	case "1":
 		fmt.Print("🔗 Ingresa la URL: ")
@@ -52,8 +59,40 @@ func main() {
 		if !isMovie && !isSerie {
 			log.Fatal("❌ URL no reconocida. Debe contener /pelicula/ o /serie/")
 		}
+
 	case "2":
 		url = siteBase + "/"
+
+	case "3":
+		category = promptCategory(reader)
+		if category == "" {
+			log.Fatal("❌ Categoría no válida.")
+		}
+		startPage = promptInt(reader, "📄 Página inicio [1]: ", 1)
+		endPage = promptInt(reader, "📄 Página fin [999=todas]: ", 999)
+		if endPage < startPage {
+			endPage = startPage
+		}
+		url = siteBase + "/" + category + "?page=" + strconv.Itoa(startPage)
+
+	case "4":
+		fmt.Println("🔧 Qué reparar:")
+		fmt.Println("  1) Películas")
+		fmt.Println("  2) Series")
+		fmt.Println("  3) Ambas")
+		fmt.Print("👉 [3]: ")
+		r, _ := reader.ReadString('\n')
+		r = strings.TrimSpace(r)
+		if r == "" {
+			repairMode = 3
+		} else {
+			repairMode, _ = strconv.Atoi(r)
+			if repairMode < 1 || repairMode > 3 {
+				repairMode = 3
+			}
+		}
+		url = siteBase + "/"
+
 	default:
 		log.Fatal("❌ Opción no válida.")
 	}
@@ -80,12 +119,10 @@ func main() {
 	defer browser.MustClose()
 
 	page := stealth.MustPage(browser)
-
 	applyUserAgent(page)
 	loadCookies(page)
 	injectAntiDetection(page)
 	setReferer(page)
-	// ❌ Se eliminó: startNetworkInterceptor(browser)  — ya no capturamos m3u8
 
 	if err := navigateSafe(page, url, 45*time.Second); err != nil {
 		log.Fatalf("❌ Error navegando a %s: %v", url, err)
@@ -106,6 +143,9 @@ func main() {
 	}
 
 	saveCookies(page)
+	if err := buildHTTPClient(page); err != nil {
+		log.Fatalf("❌ Error configurando cliente HTTP: %v", err)
+	}
 
 	if info, err := page.Info(); err == nil {
 		log.Printf("📄 Página actual: %q (%s)", info.Title, info.URL)
@@ -115,20 +155,73 @@ func main() {
 	time.Sleep(2 * time.Second)
 
 	switch {
-	case opt != "1":
+	case opt == "3":
+		runCategoryPages(page, category, startPage, endPage, reader)
+	case opt == "4":
+		runRepair(page, repairMode)
+	case opt == "2":
 		runHome(page)
 	case isMovie:
 		log.Println("🎬 URL detectada como PELÍCULA")
 		scrapeMovie(page, url)
-	default:
-		log.Println("📺 URL detectada como SERIE")
-		scrapeSeries(page, url)
-	}
-	publishToSite()
+case isSerie:
+    log.Println("📺 URL detectada como SERIE")
+    scrapeSeries(page, url, "series")
+}
 
+	publishToSite()
 	log.Println("\n🏁 ¡Proceso completado exitosamente!")
 }
 
+// ── prompts ─────────────────────────────────────────────
+func promptCategory(r *bufio.Reader) string {
+	fmt.Println("🗂️  Categoría a scrapear:")
+	fmt.Println("  1) Películas  (/peliculas)")
+	fmt.Println("  2) Series     (/series)")
+	fmt.Println("  3) Animes     (/animes)")
+	fmt.Println("  4) Doramas    (/doramas)")
+	fmt.Println("  5) Personalizada (path manual)")
+	fmt.Print("👉 [2]: ")
+	opt, _ := r.ReadString('\n')
+	opt = strings.TrimSpace(opt)
+	if opt == "" {
+		opt = "2"
+	}
+	switch opt {
+	case "1":
+		return "peliculas"
+	case "2":
+		return "series"
+	case "3":
+		return "animes"
+	case "4":
+		return "doramas"
+	case "5":
+		fmt.Print("🔗 Path (ej: /mi-categoria): ")
+		p, _ := r.ReadString('\n')
+		p = strings.TrimSpace(p)
+		p = strings.TrimPrefix(p, "/")
+		p = strings.TrimSuffix(p, "/")
+		return p
+	}
+	return ""
+}
+
+func promptInt(r *bufio.Reader, prompt string, def int) int {
+	fmt.Print(prompt)
+	s, _ := r.ReadString('\n')
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return def
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return def
+	}
+	return n
+}
+
+// ── utilidades (sin cambios) ────────────────────────────
 func detectURLType(url string) (isMovie, isSerie bool) {
 	lower := strings.ToLower(url)
 	isMovie = strings.Contains(lower, "/pelicula/") || strings.HasSuffix(lower, "/pelicula")
@@ -141,7 +234,6 @@ func startBrave() (*exec.Cmd, error) {
 		log.Println("ℹ️  Puerto 9222 ya en uso. Reutilizando instancia.")
 		return nil, nil
 	}
-
 	cmd := exec.Command(bravePath,
 		"--remote-debugging-port=9222",
 		"--user-data-dir="+braveUserDataDir,
@@ -152,18 +244,15 @@ func startBrave() (*exec.Cmd, error) {
 		"--user-agent="+userAgent,
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: false}
-
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("no se pudo iniciar Brave: %w", err)
 	}
-
 	for i := 0; i < 30; i++ {
 		if portIsOpen("127.0.0.1:9222") {
 			return cmd, nil
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-
 	_ = cmd.Process.Kill()
 	return nil, fmt.Errorf("timeout esperando el puerto 9222 de Brave")
 }

@@ -30,7 +30,6 @@ type SeriesInfo struct {
 	Keywords      []string           `json:"keywords"`
 }
 
-// ⚠️ Antes: M3U8Links []string  →  Ahora: EmbedURL string
 type Episode struct {
 	Number   string `json:"number"`
 	Title    string `json:"title"`
@@ -48,61 +47,78 @@ type SeriesData struct {
 	Seasons []Season   `json:"seasons"`
 }
 
-func scrapeSeries(page *rod.Page, url string) {
+// scrapeSeries recibe el `kind` para saber a qué archivo guardar
+// (series.json / animes.json / doramas.json).
+func scrapeSeries(page *rod.Page, url, kind string) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("❌ Panic en scrapeSeries (recuperado): %v", r)
 		}
 	}()
 
-	log.Printf("📺 Iniciando scraping de serie: %s", url)
+	log.Printf("📺 Scraping [%s] → %s", kind, SeriesFileFor(kind))
 
 	if err := navigateSafe(page, url, 45*time.Second); err != nil {
-		log.Printf("❌ Error navegando a la serie: %v", err)
+		log.Printf("❌ Error navegando: %v", err)
 		return
 	}
 	waitLoadSafe(page, 30*time.Second)
 	time.Sleep(2 * time.Second)
 
+	// ⚡ GUARDADO INCREMENTAL tras cada bloque de info
 	log.Println("📸 Extrayendo información principal...")
 	info := extractSeriesInfo(page, url)
+	appendOrUpdateSeriesTo(SeriesData{Info: info}, kind) // primera vez: merge completo
+	log.Println("💾 [1/5] Info principal guardada")
 
 	log.Println("📄 [Pestaña] Información...")
 	info.ExtraInfo, info.Keywords = extractSeriesDetailsTab(page)
-
 	if info.OriginalTitle == "" {
 		if v, ok := info.ExtraInfo["Título original"]; ok {
 			info.OriginalTitle = v
 		}
 	}
+	updateSeriesInPlace(SeriesData{Info: info}, kind)
+	log.Println("💾 [2/5] Info + detalles guardados")
 
 	log.Println("🎭 [Pestaña] Reparto...")
 	info.Cast = extractSeriesCast(page)
+	updateSeriesInPlace(SeriesData{Info: info}, kind)
+	log.Println("💾 [3/5] Info + reparto guardados")
 
 	log.Println("🖼️  [Pestaña] Galería...")
 	info.Gallery = extractSeriesGallery(page)
-
-	appendOrUpdateSeries(SeriesData{Info: info}) // info guardada ya, sin esperar los episodios
+	updateSeriesInPlace(SeriesData{Info: info}, kind)
+	log.Println("💾 [4/5] Info completa guardada")
 
 	log.Println("📺 [Pestaña] Episodios...")
 	seasons := extractEpisodesList(page, info.Title)
+	// Guardamos la lista de episodios (con sus URLs, sin embeds aún)
+	updateSeriesInPlace(SeriesData{Info: info, Seasons: seasons}, kind)
+	log.Println("💾 [5/5] Lista de episodios guardada (sin embeds)")
 
 	known := storedEmbeds(url)
 	for sIdx := range seasons {
 		for eIdx := range seasons[sIdx].Episodes {
 			ep := &seasons[sIdx].Episodes[eIdx]
 			if v := known[cleanCanonicalURL(ep.URL)]; v != "" {
-				ep.EmbedURL = v // ya guardado: no se vuelve a abrir
+				ep.EmbedURL = v
+				// Persistir el embed ya conocido (por si faltaba en JSON)
+				updateSeriesInPlace(SeriesData{Info: info, Seasons: seasons[:sIdx+1]}, kind)
 				continue
 			}
-			log.Printf("\n▶️  Procesando Temporada %s - Ep %s (%s)",
+			log.Printf("\n▶️  T%s - Ep %s (%s)",
 				seasons[sIdx].SeasonNumber, ep.Number, ep.URL)
 			ep.EmbedURL = extractEpisodeEmbedURL(page, ep.URL)
+			// ⚡ GUARDADO INMEDIATO tras CADA episodio
+			updateSeriesInPlace(SeriesData{Info: info, Seasons: seasons[:sIdx+1]}, kind)
+			log.Printf("   💾 Episodio T%sE%s guardado al instante",
+				seasons[sIdx].SeasonNumber, ep.Number)
 		}
-		appendOrUpdateSeries(SeriesData{Info: info, Seasons: seasons[:sIdx+1]}) // guarda tras cada temporada
 	}
-
-	appendOrUpdateSeries(SeriesData{Info: info, Seasons: seasons})
+	// Guardado final con todas las temporadas completas
+	updateSeriesInPlace(SeriesData{Info: info, Seasons: seasons}, kind)
+	log.Println("💾 Serie completa guardada")
 }
 
 func extractSeriesInfo(page *rod.Page, url string) SeriesInfo {
@@ -399,8 +415,6 @@ func extractEpisodesList(page *rod.Page, seriesTitle string) []Season {
 	return seasons
 }
 
-// extractEpisodeEmbedURL navega al episodio, abre la pestaña "Reproductores"
-// y devuelve el src del iframe del reproductor (embed69).
 func extractEpisodeEmbedURL(page *rod.Page, epURL string) (embedURL string) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -416,7 +430,6 @@ func extractEpisodeEmbedURL(page *rod.Page, epURL string) (embedURL string) {
 	waitLoadSafe(page, 20*time.Second)
 	time.Sleep(500 * time.Millisecond)
 
-	// Pestaña 'Reproductores' (necesaria para que aparezca el iframe)
 	clickTab(page, "reproductores")
 
 	log.Println("   🎧 Extrayendo URL del iframe...")

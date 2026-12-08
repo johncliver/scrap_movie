@@ -74,21 +74,26 @@ func scrapeMovie(page *rod.Page, url string) {
 	waitLoadSafe(page, 30*time.Second)
 	time.Sleep(2 * time.Second)
 
+	// ⚡ GUARDADO INCREMENTAL: cada bloque persiste al terminar
 	info := extractMovieInfo(page)
 	info.URL = url
+	appendOrUpdateMovie(MovieData{Info: info, EmbedURL: ""})
+	log.Println("💾 [1/5] Info principal guardada")
 
 	log.Println("📄 [Pestaña] Información...")
 	info.ExtraInfo, info.Keywords = extractMovieDetailsTab(page)
+	appendOrUpdateMovie(MovieData{Info: info, EmbedURL: ""})
+	log.Println("💾 [2/5] Info + detalles guardados")
 
 	log.Println("🎭 [Pestaña] Reparto...")
 	info.Cast = extractMovieCast(page)
+	appendOrUpdateMovie(MovieData{Info: info, EmbedURL: ""})
+	log.Println("💾 [3/5] Info + reparto guardados")
 
 	log.Println("🖼️  [Pestaña] Galería...")
 	info.Gallery = extractMovieGallery(page)
-
-	// Guardamos la info principal primero (sin embed URL todavía)
 	appendOrUpdateMovie(MovieData{Info: info, EmbedURL: ""})
-	log.Println("💾 Info principal guardada (sin embed URL todavía)")
+	log.Println("💾 [4/5] Info completa guardada")
 
 	log.Println("🎬 Cambiando a pestaña 'Reproductores' para extraer la URL del iframe...")
 	clickTab(page, "reproductores")
@@ -102,7 +107,7 @@ func scrapeMovie(page *rod.Page, url string) {
 	}
 
 	appendOrUpdateMovie(MovieData{Info: info, EmbedURL: embedURL})
-	log.Printf("✅ Película finalizada (embed_url=%q)", embedURL)
+	log.Printf("✅ [5/5] Película finalizada (embed_url=%q)", embedURL)
 }
 
 func extractMovieInfo(page *rod.Page) MovieInfo {

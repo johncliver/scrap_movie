@@ -11,10 +11,8 @@ import (
 
 var itemRe = regexp.MustCompile(`^https?://(?:www\.)?sololatino\.net/(pelicula|serie)/([^/?#]+)`)
 
-// collectLinks lee la página actual y devuelve URLs de películas y series.
-// Los enlaces de episodios (/serie/x/temporada-1/episodio-2) cuentan como la serie x.
 func collectLinks(page *rod.Page) (movies, series []string) {
-	for i := 0; i < 6; i++ { // scroll para activar contenido perezoso
+	for i := 0; i < 6; i++ {
 		_, _ = page.Eval(`() => window.scrollTo(0, document.body.scrollHeight)`)
 		time.Sleep(700 * time.Millisecond)
 	}
@@ -43,8 +41,6 @@ func collectLinks(page *rod.Page) (movies, series []string) {
 	return
 }
 
-// collectListing recorre /peliculas o /series con ?page=N y se detiene
-// cuando una página no aporta enlaces nuevos.
 func collectListing(page *rod.Page, path string, pages int) (movies, series []string) {
 	seen := map[string]bool{}
 	for p := 1; p <= pages; p++ {
@@ -95,47 +91,92 @@ func merge(a, b []string) []string {
 
 func runHome(page *rod.Page) {
 	log.Println("🏠 Leyendo enlaces de la portada...")
-	movies, series := collectLinks(page)
-	log.Println("🎬 Primera página de /peliculas...")
-	m, _ := collectListing(page, "/peliculas", 1)
-	log.Println("📺 Primera página de /series...")
-	_, s := collectListing(page, "/series", 1)
-	movies, series = merge(movies, m), merge(series, s)
-	log.Printf("🔎 %d películas y %d series para procesar", len(movies), len(series))
+	homeMovies, homeSeries := collectLinks(page)
 
-	done := map[string]bool{}
+	log.Println("🎬 Primera página de /peliculas...")
+	pm, _ := collectListing(page, "/peliculas", 1)
+	movies := merge(homeMovies, pm)
+	log.Printf("🔎 %d películas para procesar", len(movies))
+
+	doneMovies := map[string]bool{}
 	for _, mv := range loadMovies() {
 		if mv.EmbedURL != "" {
-			done[cleanCanonicalURL(mv.Info.URL)] = true
+			doneMovies[cleanCanonicalURL(mv.Info.URL)] = true
 		}
 	}
 
-	// Orden inverso: lo primero de la portada queda al final del JSON (= más reciente).
-	// Cada título se guarda y se publica en site/ apenas termina.
 	for i := len(movies) - 1; i >= 0; i-- {
-		if done[cleanCanonicalURL(movies[i])] {
+		key := cleanCanonicalURL(movies[i])
+		if doneMovies[key] {
+			log.Printf("⏭️  Película ya registrada, se omite: %s", movies[i])
 			continue
 		}
 		scrapeMovie(page, movies[i])
+		doneMovies[key] = true
 		publishToSite()
 	}
-	for i := len(series) - 1; i >= 0; i-- {
-		scrapeSeries(page, series[i]) // omite episodios que ya tienen embed
+
+	// La portada mezcla series/animes/doramas → van a series.json por defecto
+	processSeriesList(page, homeSeries, "series")
+
+	for _, cat := range []struct {
+		path string
+		kind string
+	}{
+		{"/series", "series"},
+		{"/animes", "anime"},
+		{"/doramas", "dorama"},
+	} {
+		log.Printf("📺 Primera página de %s...", cat.path)
+		_, ss := collectListing(page, cat.path, 1)
+		processSeriesList(page, ss, cat.kind)
+	}
+}
+
+func processSeriesList(page *rod.Page, urls []string, kind string) {
+	if len(urls) == 0 {
+		return
+	}
+	destFile := SeriesFileFor(kind)
+	log.Printf("🗂️  %s → %s (%d urls)", kind, destFile, len(urls))
+
+	byURL := map[string]SeriesData{}
+	for _, sv := range loadSeriesFrom(destFile) {
+		byURL[cleanCanonicalURL(sv.Info.URL)] = sv
+	}
+
+	for i := len(urls) - 1; i >= 0; i-- {
+		u := urls[i]
+		key := cleanCanonicalURL(u)
+		if existing, ok := byURL[key]; ok {
+			if !seriesHasNewEpisodes(page, existing) {
+				log.Printf("⏭️  Sin episodios nuevos: %s", u)
+				continue
+			}
+			log.Printf("🔄 Episodios nuevos: %s", u)
+		}
+		scrapeSeries(page, u, kind)
+		byURL = map[string]SeriesData{}
+		for _, sv := range loadSeriesFrom(destFile) {
+			byURL[cleanCanonicalURL(sv.Info.URL)] = sv
+		}
 		publishToSite()
 	}
 }
 
-// storedEmbeds devuelve los embed ya guardados de una serie (URL de episodio → embed).
+// storedEmbeds busca en los 3 archivos (para no re-scrapear embeds ya guardados).
 func storedEmbeds(url string) map[string]string {
 	out := map[string]string{}
-	for _, s := range loadSeries() {
-		if !sameURL(s.Info.URL, url) {
-			continue
-		}
-		for _, se := range s.Seasons {
-			for _, e := range se.Episodes {
-				if e.EmbedURL != "" {
-					out[cleanCanonicalURL(e.URL)] = e.EmbedURL
+	for _, f := range []string{seriesFile, animesFile, doramasFile} {
+		for _, s := range loadSeriesFrom(f) {
+			if !sameURL(s.Info.URL, url) {
+				continue
+			}
+			for _, se := range s.Seasons {
+				for _, e := range se.Episodes {
+					if e.EmbedURL != "" {
+						out[cleanCanonicalURL(e.URL)] = e.EmbedURL
+					}
 				}
 			}
 		}

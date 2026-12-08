@@ -3,22 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"log"
 	"os"
 	"regexp"
 	"strings"
 )
-
-// ── Formato compacto en disco ─────────────────────────────
-// Claves de 1 letra, sin espacios ni saltos de línea, URLs de TMDB reducidas
-// a "/archivo.jpg", slug en vez de URL completa y embed sin "https://".
-//
-//	s slug · t título · o título original · h tagline · b fondo · p póster
-//	l logo · a badges · r ratings · c categorías · d descripción
-//	m reparto {n nombre, c personaje, i imagen} · g galería · x extra · k palabras clave
-//	e embed (película) · z temporadas {n número, e episodios {n, t título, u url*, e embed}}
-//	(*u solo si NO coincide con /serie/<slug>/temporada-<n>/episodio-<n>)
 
 const (
 	siteBase = "https://sololatino.net"
@@ -232,10 +221,11 @@ func saveMovies(list []MovieData) {
 	saveJSON(moviesFile, out)
 }
 
-func loadSeries() []SeriesData {
+// ── NUEVO: load/save parametrizados por archivo ──
+func loadSeriesFrom(path string) []SeriesData {
 	var old []SeriesData
 	var c []cSeries
-	legacy, ok := readJSONFile(seriesFile, &old, &c)
+	legacy, ok := readJSONFile(path, &old, &c)
 	if !ok {
 		return []SeriesData{}
 	}
@@ -249,15 +239,19 @@ func loadSeries() []SeriesData {
 	return out
 }
 
-func saveSeries(list []SeriesData) {
+func saveSeriesTo(path string, list []SeriesData) {
 	out := make([]cSeries, 0, len(list))
 	for _, s := range list {
 		out = append(out, packSeries(s))
 	}
-	saveJSON(seriesFile, out)
+	saveJSON(path, out)
 }
 
-// migrateExisting reescribe los JSON existentes en formato compacto (1 línea).
+// Wrappers de compatibilidad (default = series.json)
+func loadSeries() []SeriesData     { return loadSeriesFrom(seriesFile) }
+func saveSeries(list []SeriesData) { saveSeriesTo(seriesFile, list) }
+
+// migrateExisting reescribe TODOS los JSON existentes en formato compacto.
 func migrateExisting() {
 	storageMu.Lock()
 	defer storageMu.Unlock()
@@ -265,33 +259,24 @@ func migrateExisting() {
 	if _, err := os.Stat(moviesFile); err == nil {
 		saveMovies(loadMovies())
 	}
-	if _, err := os.Stat(seriesFile); err == nil {
-		saveSeries(loadSeries())
+	for _, f := range []string{seriesFile, animesFile, doramasFile} {
+		if _, err := os.Stat(f); err == nil {
+			saveSeriesTo(f, loadSeriesFrom(f))
+		}
 	}
 	publishToSite()
 }
 
-// publishToSite copia los JSON a site/ (la carpeta que se sube a Netlify).
+// publishToSite copia los 4 JSON a site/.
+// publishToSite: ya NO copia archivos (dataDir == siteDir). Solo incrusta
+// los JSON en site/index.html.
 func publishToSite() {
 	_ = os.MkdirAll(siteDir, 0755)
-	for _, f := range []string{moviesFile, seriesFile} {
-		src, err := os.Open(f)
-		if err != nil {
-			continue
-		}
-		dst, err := os.Create(siteDir + "/" + f[strings.LastIndex(f, "/")+1:])
-		if err == nil {
-			_, _ = io.Copy(dst, src)
-			dst.Close()
-		}
-		src.Close()
-	}
 	inlineIntoHTML()
-	log.Printf("📦 JSON copiados e incrustados en %s/index.html", siteDir)
+	log.Printf("📦 JSON incrustados en %s/index.html", siteDir)
 }
 
-// inlineIntoHTML mete los JSON dentro de site/index.html para que la página
-// los lea sin fetch (funciona también abriendo el archivo con doble clic).
+// inlineIntoHTML mete los 4 JSON en site/index.html.
 func inlineIntoHTML() {
 	page := siteDir + "/index.html"
 	b, err := os.ReadFile(page)
@@ -299,16 +284,23 @@ func inlineIntoHTML() {
 		return
 	}
 	html := string(b)
-	for id, f := range map[string]string{"dm": moviesFile, "ds": seriesFile} {
+	files := map[string]string{
+		"dm":   moviesFile,
+		"ds":   seriesFile,
+		"dan":  animesFile,
+		"ddor": doramasFile,
+	}
+	for id, f := range files {
 		d, err := os.ReadFile(f)
 		if err != nil {
 			continue
 		}
-		data := strings.ReplaceAll(string(d), "</", "</")
+		// Escapar "</" → "<\/" para no cerrar el script inline
+		data := strings.ReplaceAll(string(d), "</", "<\\/")
 		open := `<script id="` + id + `" type="application/json">`
 		i := strings.Index(html, open)
 		if i < 0 {
-			continue
+			continue // el HTML no tiene ese slot → se omite silenciosamente
 		}
 		j := strings.Index(html[i:], "</script>")
 		if j < 0 {
