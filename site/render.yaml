@@ -1,18 +1,40 @@
 services:
   - type: web
     name: streaminghub
-    runtime: node # o python, docker, static, etc.
-    plan: free # o starter, 0.5c-512mb, 1c-2g, etc.
-    buildCommand: npm install && npm run build
-    preDeployCommand: npx prisma migrate deploy
-    startCommand: npm start
-    healthCheckPath: /health
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: PORT
-        value: 10000
-      - key: SECRET_KEY
-        generateValue: true
-      - key: API_KEY
-        sync: false
+    runtime: static
+    staticPublishPath: .
+    buildCommand: ""
+    pullRequestPreviewsEnabled: true
+
+    routes:
+      # El menú usa "./" → redirige a home.html
+      - type: rewrite
+        source: /
+        destination: /home.html
+      - type: rewrite
+        source: /home
+        destination: /home.html
+
+    headers:
+      # Seguridad básica
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+
+      # HTML: siempre revalidar (así ves cambios al instante)
+      - path: /*.html
+        name: Cache-Control
+        value: no-cache
+
+      # JSON: cachear 5 min
+      - path: /*.json
+        name: Cache-Control
+        value: public, max-age=300
+
+      # Imágenes/estáticos: cachear 1 día
+      - path: /images/*
+        name: Cache-Control
+        value: public, max-age=86400
