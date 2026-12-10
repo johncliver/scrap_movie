@@ -3,13 +3,92 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Detalle - StreamingHub</title>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+
+<!-- ============================================================
+     SEO PRIMARIO
+     ============================================================ -->
+<title>{{TITLE}} - StreamingHub</title>
+<meta name="description" content="{{DESCRIPTION}}">
+<meta name="keywords" content="{{KEYWORDS}}">
+<meta name="author" content="StreamingHub">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="theme-color" content="#E50914">
+<link rel="canonical" href="{{CANONICAL_URL}}">
+
+<!-- ============================================================
+     OPEN GRAPH (Facebook, WhatsApp, Telegram, LinkedIn, Discord)
+     ============================================================ -->
+<meta property="og:type" content="{{OG_TYPE}}">
+<meta property="og:site_name" content="StreamingHub">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="{{TITLE}}">
+<meta property="og:description" content="{{DESCRIPTION}}">
+<meta property="og:url" content="{{CANONICAL_URL}}">
+<meta property="og:image" content="{{OG_IMAGE}}">
+<meta property="og:image:secure_url" content="{{OG_IMAGE}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1920">
+<meta property="og:image:height" content="1080">
+<meta property="og:image:alt" content="{{TITLE}}">
+
+<!-- Facebook específico (opcional pero recomendado si usas analytics) -->
+<meta property="fb:app_id" content="">
+
+<!-- ============================================================
+     TWITTER CARD
+     ============================================================ -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@StreamingHub">
+<meta name="twitter:creator" content="@StreamingHub">
+<meta name="twitter:title" content="{{TITLE}}">
+<meta name="twitter:description" content="{{DESCRIPTION}}">
+<meta name="twitter:image" content="{{OG_IMAGE}}">
+<meta name="twitter:image:alt" content="{{TITLE}}">
+
+<!-- ============================================================
+     SCHEMA.ORG (Google Rich Snippets / JSON-LD)
+     ============================================================ -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "{{SCHEMA_TYPE}}",
+  "name": "{{TITLE}}",
+  "description": "{{DESCRIPTION}}",
+  "image": "{{OG_IMAGE}}",
+  "url": "{{CANONICAL_URL}}"
+  {{SCHEMA_JSON}}
+}
+</script>
+
+<!-- ============================================================
+     PERFORMANCE
+     ============================================================ -->
+<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
+<link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+<link rel="dns-prefetch" href="https://image.tmdb.org">
+<link rel="dns-prefetch" href="https://cdn.tailwindcss.com">
+<link rel="dns-prefetch" href="https://streaming-proxy.jgastonpascalworkersdev.workers.dev">
+
+<!-- ============================================================
+     FAVICON
+     ============================================================ -->
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+
+<!-- ============================================================
+     TAILWIND
+     ============================================================ -->
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
   tailwind.config = {
     theme: { extend: { colors: { netflix: '#E50914', card: '#141414' } } }
   }
 </script>
+
 <style>
   .no-scrollbar::-webkit-scrollbar{display:none}
   .no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}

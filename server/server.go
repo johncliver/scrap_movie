@@ -3,11 +3,14 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -17,6 +20,7 @@ const (
 	port              = ":8080"
 	sololatinoReferer = "https://sololatino.net/"
 	userAgent         = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+	tmdbImageBase     = "https://image.tmdb.org/t/p/original"
 )
 
 func main() {
@@ -35,33 +39,32 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/e/", handleEmbedProxy)        // El proxy con Referer (lo que quieres probar)
-	mux.HandleFunc("/test-referer", handleTestOne) // Prueba UNA url con/sin referer
-	mux.HandleFunc("/test-all", handleTestAll)     // Prueba TODAS las del JSON
-	mux.HandleFunc("/", handleStatic)              // Sirve site/
+	// ⚡ /detail.html ANTES que "/" para que el SEO dinámico tenga prioridad
+	mux.HandleFunc("/detail.html", handleDetailHTML) // SEO + Open Graph dinámico
+	mux.HandleFunc("/e/", handleEmbedProxy)          // (legacy, no usado en Render)
+	mux.HandleFunc("/test-referer", handleTestOne)   // diagnóstico (opcional)
+	mux.HandleFunc("/test-all", handleTestAll)       // diagnóstico (opcional)
+	mux.HandleFunc("/", handleStatic)                // sirve site/
 
 	fmt.Println()
 	fmt.Println("╔══════════════════════════════════════════════════════════════╗")
-	fmt.Println("║  🚀 Servidor de pruebas REFERER                             ║")
+	fmt.Println("║  🚀 StreamingHub                                            ║")
 	fmt.Println("╠══════════════════════════════════════════════════════════════╣")
 	fmt.Printf("║  Home:      http://localhost%s/                        ║\n", port)
 	fmt.Printf("║  Detail:    http://localhost%s/detail.html?s=la-odisea ║\n", port)
-	fmt.Printf("║  Test 1:    http://localhost%s/test-referer?url=...    ║\n", port)
-	fmt.Printf("║  Test all:  http://localhost%s/test-all                ║\n", port)
 	fmt.Println("╚══════════════════════════════════════════════════════════════╝")
 	fmt.Println()
-	fmt.Println("👉 Abre http://localhost:8080/  →  el iframe del detalle dispara /e/")
-	fmt.Println("👉 Los logs de cada /e/ aparecerán aquí abajo (200 = ✅, 403 = ❌)")
-	fmt.Println()
-	
-srvPort := os.Getenv("PORT")
+
+	srvPort := os.Getenv("PORT")
 	if srvPort == "" {
 		srvPort = strings.TrimPrefix(port, ":")
 	}
 	log.Fatal(http.ListenAndServe(":"+srvPort, mux))
 }
 
-// ------- static -------
+// ============================================================
+// STATIC
+// ============================================================
 func handleStatic(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	if p == "/" || p == "" {
@@ -83,7 +86,187 @@ func handleStatic(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, clean)
 }
 
-// ------- /e/ proxy (este es el que prueba el REFERER) -------
+// ============================================================
+// SEO DINÁMICO PARA detail.html
+// ============================================================
+type catalogItem struct {
+	S string   `json:"s"` // slug
+	T string   `json:"t"` // título
+	D string   `json:"d"` // descripción / sinopsis
+	P string   `json:"p"` // póster (vertical)
+	B string   `json:"b"` // backdrop (horizontal)
+	C []string `json:"c"` // categorías/géneros
+	R []string `json:"r"` // ratings (ej: "IMDb 9.3 (457k)")
+	A []string `json:"a"` // tags (ej: "ANIME", "Ended")
+}
+
+type sourceMeta struct {
+	file       string
+	ogType     string
+	schemaType string
+}
+
+var sourceMetaByType = map[string]sourceMeta{
+	"movie":  {"movies.json", "video.movie", "Movie"},
+	"series": {"series.json", "video.tv_show", "TVSeries"},
+	"anime":  {"animes.json", "video.tv_show", "TVSeries"},
+	"dorama": {"doramas.json", "video.tv_show", "TVSeries"},
+}
+
+func findItemInFile(file, slug string) *catalogItem {
+	data, err := os.ReadFile(filepath.Join(siteDir, file))
+	if err != nil {
+		return nil
+	}
+	var items []catalogItem
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil
+	}
+	for i := range items {
+		if items[i].S == slug {
+			return &items[i]
+		}
+	}
+	return nil
+}
+
+func handleDetailHTML(w http.ResponseWriter, r *http.Request) {
+	slug := r.URL.Query().Get("s")
+	typeParam := r.URL.Query().Get("type")
+	epParam := r.URL.Query().Get("ep")
+
+	htmlPath := filepath.Join(siteDir, "detail.html")
+	raw, err := os.ReadFile(htmlPath)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	// ---------- Valores por defecto ----------
+	baseURL := "https://" + r.Host
+	title := "StreamingHub"
+	description := "Reproduce películas, series, anime y doramas en StreamingHub."
+	ogImage := baseURL + "/og-default.jpg"
+	ogType := "website"
+	schemaType := "WebPage"
+	keywords := "streaming, películas, series, anime, doramas, latino, gratis, hd, online"
+	ratingValue := ""
+
+	// ---------- Canonical ----------
+	canonical := baseURL + "/detail.html"
+	if slug != "" {
+		q := url.Values{}
+		q.Set("s", slug)
+		if typeParam != "" {
+			q.Set("type", typeParam)
+		}
+		if epParam != "" {
+			q.Set("ep", epParam)
+		}
+		canonical += "?" + q.Encode()
+	}
+
+	// ---------- Buscar el item ----------
+	if slug != "" {
+		var item *catalogItem
+		var meta sourceMeta
+		var found bool
+
+		// 1) Si viene type, buscar en ese archivo primero
+		if typeParam != "" {
+			if m, ok := sourceMetaByType[typeParam]; ok {
+				if it := findItemInFile(m.file, slug); it != nil {
+					item = it
+					meta = m
+					found = true
+				}
+			}
+		}
+		// 2) Si no, buscar en los 4
+		if !found {
+			for _, m := range sourceMetaByType {
+				if it := findItemInFile(m.file, slug); it != nil {
+					item = it
+					meta = m
+					found = true
+					break
+				}
+			}
+		}
+
+		if found && item != nil {
+			if item.T != "" {
+				title = item.T
+			}
+			if item.D != "" {
+				description = item.D
+				// recortar a 200 runas (seguro con acentos/emoji)
+				runes := []rune(description)
+				if len(runes) > 200 {
+					description = string(runes[:197]) + "..."
+				}
+			}
+			// Preferir backdrop (16:9) para OG
+			if item.B != "" {
+				ogImage = tmdbImageBase + item.B
+			} else if item.P != "" {
+				ogImage = tmdbImageBase + item.P
+			}
+			ogType = meta.ogType
+			schemaType = meta.schemaType
+			if len(item.C) > 0 {
+				keywords = strings.Join(item.C, ", ") + ", " + keywords
+			}
+			if len(item.R) > 0 {
+				re := regexp.MustCompile(`\d+(\.\d+)?`)
+				if m := re.FindString(item.R[0]); m != "" {
+					ratingValue = m
+				}
+			}
+		}
+	}
+
+	// ---------- JSON-LD (schema.org) ----------
+	schema := map[string]interface{}{
+		"@context":    "https://schema.org",
+		"@type":       schemaType,
+		"name":        title,
+		"description": description,
+		"image":       ogImage,
+		"url":         canonical,
+	}
+	if ratingValue != "" {
+		schema["aggregateRating"] = map[string]interface{}{
+			"@type":       "AggregateRating",
+			"ratingValue": ratingValue,
+			"bestRating":  "10",
+			"ratingCount": "100",
+		}
+	}
+	schemaJSON, _ := json.Marshal(schema) // json.Marshal escapa <,>,& → seguro en <script>
+
+	// ---------- Reemplazo de placeholders ----------
+	rep := strings.NewReplacer(
+		"{{TITLE}}", html.EscapeString(title),
+		"{{DESCRIPTION}}", html.EscapeString(description),
+		"{{KEYWORDS}}", html.EscapeString(keywords),
+		"{{CANONICAL_URL}}", html.EscapeString(canonical),
+		"{{OG_IMAGE}}", html.EscapeString(ogImage),
+		"{{OG_TYPE}}", ogType,
+		"{{SCHEMA_TYPE}}", schemaType,
+		"{{SCHEMA_JSON}}", string(schemaJSON),
+		"{{SCHEMA_EXTRA}}", "", // compatibilidad con head antiguo
+	)
+	out := rep.Replace(string(raw))
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300, must-revalidate")
+	w.Write([]byte(out))
+}
+
+// ============================================================
+// /e/ PROXY (LEGACY — NO USAR EN RENDER)
+// ============================================================
 func handleEmbedProxy(w http.ResponseWriter, r *http.Request) {
 	target := "https://embed69.org" + strings.TrimPrefix(r.URL.Path, "/e")
 	if r.URL.RawQuery != "" {
@@ -97,7 +280,6 @@ func handleEmbedProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// ⚡ EL REFERER QUE ESTAMOS PROBANDO
 	req.Header.Set("Referer", sololatinoReferer)
 	req.Header.Set("Origin", "https://sololatino.net")
 	req.Header.Set("User-Agent", userAgent)
@@ -120,7 +302,6 @@ func handleEmbedProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("[/e/]   %s ← %d (%s) clen=%d", emoji, status, resp.Header.Get("Content-Type"), resp.ContentLength)
 
-	// Copiar headers (saltamos los que rompen el iframe)
 	for k, vv := range resp.Header {
 		lk := strings.ToLower(k)
 		if lk == "content-length" || lk == "transfer-encoding" || lk == "content-encoding" ||
@@ -136,7 +317,9 @@ func handleEmbedProxy(w http.ResponseWriter, r *http.Request) {
 	io.Copy(w, resp.Body)
 }
 
-// ------- test URL con/sin referer -------
+// ============================================================
+// DIAGNÓSTICO (opcional, puedes borrar estas rutas)
+// ============================================================
 func probe(url string, withReferer bool) (int, int64, string) {
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
