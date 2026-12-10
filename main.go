@@ -62,7 +62,6 @@ fmt.Println("2) Portada + primera página de /peliculas, /series, /animes y /dor
 
 	case "2":
 		url = siteBase + "/"
-
 	case "3":
 		category = promptCategory(reader)
 		if category == "" {

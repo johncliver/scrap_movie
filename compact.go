@@ -12,7 +12,7 @@ import (
 const (
 	siteBase = "https://sololatino.net"
 	tmdbBase = "https://image.tmdb.org/t/p/original"
-	siteDir  = "site"
+	siteDir  = "server/site"
 )
 
 var tmdbRe = regexp.MustCompile(`^https?://image\.tmdb\.org/t/p/[a-z0-9]+(/[^/?#]+)$`)
