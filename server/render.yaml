@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: streaminghub
+    runtime: go
+    buildCommand: go build -o app server.go
+    startCommand: ./app
+    plan: free
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: GO_VERSION
+        value: 1.22.0

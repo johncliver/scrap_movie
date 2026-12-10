@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Detalle - StreamingHub</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { colors: { netflix: '#E50914', card: '#141414' } } }
+  }
+</script>
+<style>
+  .no-scrollbar::-webkit-scrollbar{display:none}
+  .no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
+  .safe-bottom{padding-bottom:env(safe-area-inset-bottom)}
+  .netflix-btn { background:#E50914; } .netflix-btn:hover { background:#F40612; }
+</style>
+</head>
+<body class="bg-black text-white min-h-screen font-sans selection:bg-[#E50914] pb-16 sm:pb-0">
+
+<!-- HEADER -->
+<header class="sticky top-0 z-50 bg-black/95 backdrop-blur-xl border-b border-white/5">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
+    <a href="./" class="text-lg sm:text-xl font-black tracking-wider text-[#E50914] flex-shrink-0">STREAM<span class="text-white">HUB</span></a>
+    <nav id="mainNav" class="hidden sm:flex items-center gap-1 ml-4">
+      <a href="./" data-nav="home" class="nav-link px-3 py-1.5 rounded-lg text-sm font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition">Inicio</a>
+      <a href="./?v=movies" data-nav="movies" class="nav-link px-3 py-1.5 rounded-lg text-sm font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition">Películas</a>
+      <a href="./?v=series" data-nav="series" class="nav-link px-3 py-1.5 rounded-lg text-sm font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition">Series</a>
+      <a href="./?v=anime" data-nav="anime" class="nav-link px-3 py-1.5 rounded-lg text-sm font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition">Anime</a>
+      <a href="./?v=dorama" data-nav="dorama" class="nav-link px-3 py-1.5 rounded-lg text-sm font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition">Doramas</a>
+    </nav>
+
+    <div class="flex-1"></div>
+    <a href="./" class="px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-xs sm:text-sm border border-white/10 transition inline-flex items-center gap-1">
+      <span>←</span> <span class="hidden sm:inline">Catálogo</span>
+    </a>
+  </div>
+</header>
+
+<div id="hero" class="relative w-full h-[50vh] sm:h-[60vh] bg-cover bg-center bg-neutral-900">
+  <div class="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-transparent"></div>
+  <div class="absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-transparent"></div>
+</div>
+
+<div class="max-w-6xl mx-auto px-4 sm:px-6 -mt-32 sm:-mt-40 relative z-10 pb-20 space-y-10" id="content">
+  <div class="text-center py-20 text-gray-500">Cargando...</div>
+</div>
+
+<!-- BOTTOM NAV móvil -->
+<nav class="fixed bottom-0 inset-x-0 sm:hidden z-50 bg-black/95 backdrop-blur-xl border-t border-white/5 safe-bottom">
+  <div class="flex justify-around items-stretch">
+    <a href="./" data-nav="home" class="bottom-link flex flex-col items-center justify-center gap-0.5 flex-1 py-2 text-[10px] font-semibold text-gray-500 transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l9-9 9 9M5 10v10h14V10"/></svg>
+      <span>Inicio</span>
+    </a>
+    <a href="./?v=movies" data-nav="movies" class="bottom-link flex flex-col items-center justify-center gap-0.5 flex-1 py-2 text-[10px] font-semibold text-gray-500 transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/></svg>
+      <span>Pelis</span>
+    </a>
+    <a href="./?v=series" data-nav="series" class="bottom-link flex flex-col items-center justify-center gap-0.5 flex-1 py-2 text-[10px] font-semibold text-gray-500 transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16m10-16v16M3 8h4m10 0h4M3 16h4m10 0h4"/></svg>
+      <span>Series</span>
+    </a>
+    <a href="./?v=anime" data-nav="anime" class="bottom-link flex flex-col items-center justify-center gap-0.5 flex-1 py-2 text-[10px] font-semibold text-gray-500 transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>
+      <span>Anime</span>
+    </a>
+    <a href="./?v=dorama" data-nav="dorama" class="bottom-link flex flex-col items-center justify-center gap-0.5 flex-1 py-2 text-[10px] font-semibold text-gray-500 transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+      <span>Doramas</span>
+    </a>
+  </div>
+</nav>
+
+<script>
+/* ============================================================
+   SOCIAL BAR (carga diferida tras window.load)
+   ============================================================ */
+(function initSocialBar() {
+  if (window.__socialBarLoaded) return;
+  window.__socialBarLoaded = true;
+  const s = document.createElement('script');
+  s.async = true;
+  s.setAttribute('data-cfasync', 'false');
+  s.src = 'https://bancadeltempoidea.org/14/8398aa17889df43f01fb88ecafcc1e3b';
+  document.body.appendChild(s);
+})();
+
+/* ============================================================
+   CONFIGURACIÓN SMARTLINK
+   ============================================================ */
+const SMARTLINK_CONFIG = {
+  steps: 5,
+  minSecondsOff: 8,
+  unlockDuration: 60 * 60 * 1000,
+  sessionKey: 'sh_video_unlocked_v2',
+  links: [
+    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
+    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
+    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
+    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
+    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
+  ],
+};
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+const TMDB = 'https://image.tmdb.org/t/p/original';
+const img = p => !p ? '' : (p.startsWith('/') ? TMDB + p : p);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cleanText = s => String(s ?? '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+const embedSrc = e => {
+  if (!e) return '';
+  const url = e.startsWith('http') ? e : 'https://' + e;
+
+  // Si la URL es de embed69, la pasamos por nuestro Worker en Cloudflare
+  if (url.includes('embed69.org')) {
+    const workerBase = 'http://127.0.0.1:8787'; // <-- Reemplaza con TU URL real
+    return `${workerBase}/?url=${encodeURIComponent(url)}`;
+  }
+
+  // Para cualquier otra fuente, se deja igual
+  return url;
+};
+
+/* ============================================================
+   FUENTES DE DATOS — las 4 categorías
+   ============================================================ */
+const SOURCES = [
+  { key: 'movies',  type: 'movie',  nav: 'movies' },
+  { key: 'series',  type: 'series', nav: 'series' },
+  { key: 'animes',  type: 'anime',  nav: 'anime'  },
+  { key: 'doramas', type: 'dorama', nav: 'dorama' },
+];
+
+async function loadData() {
+  const ids = ['dm', 'ds', 'dan', 'ddor'];
+  const els = ids.map(id => document.getElementById(id));
+  if (els.every(Boolean)) {
+    try {
+      return {
+        movies:  JSON.parse(els[0].textContent || '[]'),
+        series:  JSON.parse(els[1].textContent || '[]'),
+        animes:  JSON.parse(els[2].textContent || '[]'),
+        doramas: JSON.parse(els[3].textContent || '[]'),
+      };
+    } catch (e) { console.error('JSON inline corrupto', e); }
+  }
+  const [m, s, a, d] = await Promise.all([
+    fetch('movies.json').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('series.json').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('animes.json').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('doramas.json').then(r => r.ok ? r.json() : []).catch(() => []),
+  ]);
+  return { movies: m, series: s, animes: a, doramas: d };
+}
+
+/* ============================================================
+   RENDER COMPARTIDO
+   ============================================================ */
+const ratingsHtml = r => (r || []).map(x =>
+  `<span class="px-2 sm:px-3 py-1 bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 rounded-full text-[10px] sm:text-xs font-bold">${esc(x)}</span>`).join('');
+
+const catsHtml = c => (c || []).map(x =>
+  `<span class="px-2 sm:px-3 py-1 bg-[#E50914]/15 border border-[#E50914]/30 text-[#ff3d47] rounded-full text-[10px] sm:text-xs font-semibold">${esc(x)}</span>`).join('');
+
+const extrasHtml = x => !x ? '' : `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 pt-2">${Object.entries(x).map(([k, v]) => `
+  <div class="bg-[#141414] border border-white/5 rounded-lg p-2.5">
+    <span class="block text-[9px] sm:text-[10px] uppercase tracking-wider text-gray-500">${esc(k)}</span>
+    <span class="text-[11px] sm:text-xs font-semibold text-gray-200 break-words">${esc(cleanText(v))}</span>
+  </div>`).join('')}</div>`;
+
+const castHtml = m => !m || !m.length ? '' : `
+  <section class="space-y-4">
+    <h2 class="text-lg sm:text-xl font-bold border-l-4 border-[#E50914] pl-3">Reparto</h2>
+    <div class="flex gap-3 overflow-x-auto pb-4 no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0">
+      ${m.map(p => `<div class="flex-none w-28 sm:w-32 snap-start bg-[#141414] border border-white/5 rounded-xl overflow-hidden">
+        <img src="${img(p.i)}" alt="${esc(p.n)}" loading="lazy" class="w-full h-32 sm:h-36 object-cover bg-neutral-800">
+        <div class="p-2">
+          <p class="text-[11px] sm:text-xs font-bold truncate">${esc(p.n)}</p>
+          ${p.c ? `<p class="text-[10px] sm:text-[11px] text-gray-500 truncate">${esc(p.c)}</p>` : ''}
+        </div>
+      </div>`).join('')}
+    </div>
+  </section>`;
+
+const galleryHtml = g => !g || !g.length ? '' : `
+  <section class="space-y-4">
+    <h2 class="text-lg sm:text-xl font-bold border-l-4 border-[#E50914] pl-3">Galería</h2>
+    <div class="flex gap-3 overflow-x-auto pb-4 no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0">
+      ${g.map(src => `<div class="flex-none w-52 sm:w-56 snap-start aspect-video bg-[#141414] border border-white/5 rounded-xl overflow-hidden">
+        <img src="${img(src)}" loading="lazy" class="w-full h-full object-cover">
+      </div>`).join('')}
+    </div>
+  </section>`;
+
+const headerHtml = item => `
+  <div class="flex flex-col md:flex-row gap-6 sm:gap-8 items-start">
+    <img src="${img(item.p)}" alt="${esc(item.t)}" class="w-40 sm:w-56 md:w-64 aspect-[2/3] rounded-2xl shadow-2xl border border-white/10 object-cover mx-auto md:mx-0">
+    <div class="space-y-3 sm:space-y-4 flex-1 text-center md:text-left">
+      ${item.l
+        ? `<img src="${img(item.l)}" alt="${esc(item.t)}" class="max-h-16 sm:max-h-24 object-contain mb-2 mx-auto md:mx-0">`
+        : `<h1 class="text-2xl sm:text-3xl md:text-4xl font-black">${esc(item.t)}</h1>`}
+      ${item.o && item.o !== item.t ? `<p class="text-gray-500 text-[11px] sm:text-xs">${esc(item.o)}</p>` : ''}
+      ${item.h ? `<p class="text-gray-400 italic text-xs sm:text-sm">${esc(item.h)}</p>` : ''}
+      <div class="flex flex-wrap items-center justify-center md:justify-start gap-2">
+        ${(item.a || []).map(b => `<span class="px-2 py-0.5 bg-white/5 border border-white/10 text-gray-300 rounded text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">${esc(b)}</span>`).join('')}
+        ${ratingsHtml(item.r)}
+        ${catsHtml(item.c)}
+      </div>
+      <p class="text-gray-300 leading-relaxed text-sm sm:text-base text-left">${esc(item.d)}</p>
+      ${extrasHtml(item.x)}
+    </div>
+  </div>
+`;
+
+/* ============================================================
+   PLAYER PLACEHOLDER + IFRAME
+   ============================================================ */
+function playerPlaceholder(src, titleHtml) {
+  if (!src) {
+    return `<section class="space-y-3">
+      <h3 class="font-bold text-lg sm:text-xl border-l-4 border-[#E50914] pl-3">${titleHtml}</h3>
+      <div class="aspect-video bg-[#141414] border border-white/5 rounded-2xl flex items-center justify-center text-gray-500 text-sm">
+        Sin fuente disponible
+      </div>
+    </section>`;
+  }
+  return `<section class="space-y-3">
+    <h3 class="font-bold text-lg sm:text-xl border-l-4 border-[#E50914] pl-3">${titleHtml}</h3>
+    <div class="aspect-video bg-black rounded-2xl overflow-hidden border border-white/10 shadow-2xl relative">
+      <div id="player-container" class="w-full h-full">
+        <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-neutral-900 to-black gap-3 sm:gap-4 p-4">
+          <button class="unlock-btn px-6 sm:px-8 py-3 sm:py-4 netflix-btn rounded-xl font-bold flex items-center gap-2 text-base sm:text-lg shadow-xl shadow-[#E50914]/30 transition hover:scale-105 disabled:opacity-50 disabled:cursor-wait"
+                  data-src="${esc(src)}">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <span class="btn-label">Desbloquear y Reproducir</span>
+          </button>
+          <p class="text-[11px] sm:text-xs text-gray-500 text-center px-4 max-w-sm">
+            Completa <b class="text-[#ff3d47]">${SMARTLINK_CONFIG.steps} enlaces</b> (mín. ${SMARTLINK_CONFIG.minSecondsOff}s reales cada uno) para ver el video
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+function loadIframe(src) {
+  const c = document.getElementById('player-container');
+  if (!c) return;
+  c.innerHTML = `<iframe src="${esc(src)}" allowfullscreen referrerpolicy="no-referrer" class="w-full h-full border-0"></iframe>`;
+}
+
+/* ============================================================
+   SMARTLINK GATE (sin cambios funcionales, solo estilo negro)
+   ============================================================ */
+function showSmartlinkGate(onComplete) {
+  const cfg = SMARTLINK_CONFIG;
+  let step = 0;
+  let stepState = 'idle';
+  let awayStart = 0;
+  let awayTotal = 0;
+  let warning = '';
+  let tickInt = null;
+  let watchdogTimer = null;
+
+  const modal = document.createElement('div');
+  modal.id = 'smartlink-modal';
+  modal.className = 'fixed inset-0 z-[100] bg-black/95 flex items-start sm:items-center justify-center p-4 overflow-y-auto';
+  modal.innerHTML = `
+    <div class="max-w-md w-full bg-[#141414] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl my-8">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg sm:text-xl font-bold">🔒 Desbloquear video</h2>
+        <button id="gate-close" class="text-gray-500 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="bg-black/60 rounded-xl p-3 text-xs text-gray-400 leading-relaxed">
+        Debes visitar <b class="text-[#ff3d47]">${cfg.steps} enlaces</b> y permanecer en cada uno al menos
+        <b class="text-[#ff3d47]">${cfg.minSecondsOff}s</b> reales. El desbloqueo dura
+        <b>${Math.round(cfg.unlockDuration/60000)} min</b>.
+      </div>
+      <div id="gate-steps" class="flex gap-1"></div>
+      <div id="gate-current" class="space-y-3"></div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  function renderSteps() {
+    const box = document.getElementById('gate-steps');
+    if (!box) return;
+    box.innerHTML = '';
+    for (let i = 0; i < cfg.steps; i++) {
+      const s = document.createElement('div');
+      s.className = 'flex-1 h-2 rounded-full transition-colors ' +
+        (i < step ? 'bg-green-500' : i === step ? 'bg-[#E50914]' : 'bg-white/10');
+      box.appendChild(s);
+    }
+  }
+
+  function cleanup() {
+    clearInterval(tickInt);
+    clearTimeout(watchdogTimer);
+    document.removeEventListener('visibilitychange', checkVisibility);
+    window.removeEventListener('blur', checkVisibility);
+    window.removeEventListener('focus', checkVisibility);
+    modal.remove();
+  }
+
+  function checkVisibility() {
+    if (document.hidden) {
+      if (stepState === 'clicked' && !awayStart) {
+        stepState = 'away';
+        awayStart = Date.now();
+        clearTimeout(watchdogTimer);
+        render();
+      }
+    } else {
+      if (stepState === 'away' && awayStart) {
+        const delta = Date.now() - awayStart;
+        awayStart = 0;
+        awayTotal += delta;
+        if (awayTotal >= cfg.minSecondsOff * 1000) {
+          stepState = 'validated';
+          warning = '';
+        } else {
+          stepState = 'idle';
+          warning = `⚠️ Solo estuviste ${(delta/1000).toFixed(1)}s en el enlace. Llevas ${(awayTotal/1000).toFixed(1)}s de ${cfg.minSecondsOff}s requeridos. Debes permanecer más tiempo en cada enlace antes de volver.`;
+        }
+        render();
+      }
+    }
+  }
+
+  function tick() {
+    const offEl = document.getElementById('gate-offtime');
+    const cdEl = document.getElementById('gate-countdown');
+    const total = awayTotal + (awayStart ? Date.now() - awayStart : 0);
+    if (offEl) offEl.textContent = (total / 1000).toFixed(1) + 's';
+    if (cdEl) cdEl.textContent = Math.max(0, Math.ceil((cfg.minSecondsOff * 1000 - total) / 1000)) + 's';
+  }
+
+  function startTick() {
+    clearInterval(tickInt);
+    tickInt = setInterval(tick, 100);
+  }
+
+  function render() {
+    renderSteps();
+    const current = document.getElementById('gate-current');
+    if (!current) return;
+
+    if (step >= cfg.steps) {
+      clearInterval(tickInt);
+      current.innerHTML = `<div class="text-center py-8">
+        <p class="text-green-400 text-2xl font-bold mb-2">✓ Desbloqueado</p>
+        <p class="text-xs text-gray-500">Cargando video…</p>
+      </div>`;
+      setTimeout(() => { cleanup(); onComplete(); }, 700);
+      return;
+    }
+
+    if (stepState === 'validated') {
+      clearInterval(tickInt);
+      current.innerHTML = `
+        <div class="bg-green-500/10 border border-green-500/30 rounded-xl p-4 text-center">
+          <p class="text-green-400 font-bold mb-1">✓ Tiempo completado (${(awayTotal/1000).toFixed(1)}s)</p>
+          <p class="text-xs text-gray-400">Ya puedes continuar</p>
+        </div>
+        <button id="gate-next" class="w-full px-5 py-3 netflix-btn rounded-xl font-bold text-white transition shadow-lg shadow-[#E50914]/30">
+          ${step < cfg.steps - 1 ? `✓ Ir al enlace ${step + 2} de ${cfg.steps}` : '✓ Desbloquear video'}
+        </button>
+      `;
+      document.getElementById('gate-next').addEventListener('click', () => {
+        step++; stepState = 'idle'; awayStart = 0; awayTotal = 0; warning = '';
+        clearTimeout(watchdogTimer); render();
+      });
+      return;
+    }
+
+    if (stepState === 'clicked' || stepState === 'away') {
+      const total = awayTotal + (awayStart ? Date.now() - awayStart : 0);
+      current.innerHTML = `
+        <div class="w-full px-5 py-4 bg-green-700/20 border border-green-500/40 rounded-xl font-bold text-center text-green-300">
+          ✓ Enlace ${step + 1} abierto — estás en la otra pestaña
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-black/60 rounded-lg p-2.5 text-center">
+            <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Tiempo en enlace</div>
+            <div id="gate-offtime" class="text-yellow-400 font-bold text-base">${(total/1000).toFixed(1)}s</div>
+          </div>
+          <div class="bg-black/60 rounded-lg p-2.5 text-center">
+            <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Faltan</div>
+            <div id="gate-countdown" class="text-[#ff3d47] font-bold text-base">${Math.max(0, Math.ceil((cfg.minSecondsOff * 1000 - total) / 1000))}s</div>
+          </div>
+        </div>
+        <div class="text-center text-xs text-gray-400 leading-relaxed">
+          Pasa al menos <b class="text-[#ff3d47]">${cfg.minSecondsOff}s</b> en el enlace y vuelve a esta pestaña.
+        </div>
+      `;
+      startTick();
+      return;
+    }
+
+    clearInterval(tickInt);
+    current.innerHTML = `
+      <a id="gate-link" href="${esc(cfg.links[step])}" target="_blank" rel="noopener noreferrer"
+         class="block w-full px-5 py-4 netflix-btn rounded-xl font-bold text-center transition shadow-lg shadow-[#E50914]/30">
+        🔗 Abrir enlace ${step + 1} de ${cfg.steps}
+      </a>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="bg-black/60 rounded-lg p-2.5 text-center">
+          <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Acumulado</div>
+          <div class="text-yellow-400 font-bold text-base">${(awayTotal/1000).toFixed(1)}s / ${cfg.minSecondsOff}s</div>
+        </div>
+        <div class="bg-black/60 rounded-lg p-2.5 text-center">
+          <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Paso</div>
+          <div class="text-[#ff3d47] font-bold text-base">${step + 1} / ${cfg.steps}</div>
+        </div>
+      </div>
+      ${warning ? `<div class="text-xs text-[#ff3d47] bg-[#E50914]/10 border border-[#E50914]/30 rounded-lg p-2.5 leading-relaxed">${esc(warning)}</div>` : ''}
+    `;
+
+    const link = document.getElementById('gate-link');
+    link.addEventListener('click', () => {
+      stepState = 'clicked';
+      clearTimeout(watchdogTimer);
+      watchdogTimer = setTimeout(() => {
+        if (stepState === 'clicked') {
+          stepState = 'idle';
+          warning = '⚠️ No se detectó que abrieras el enlace. Si tienes bloqueador de pop-ups, actívalo para este sitio; o haz clic derecho sobre el botón → "Abrir enlace en nueva pestaña".';
+          render();
+        }
+      }, 3000);
+      render();
+    });
+  }
+
+  document.addEventListener('visibilitychange', checkVisibility);
+  window.addEventListener('blur', checkVisibility);
+  window.addEventListener('focus', checkVisibility);
+  document.getElementById('gate-close').addEventListener('click', cleanup);
+
+  renderSteps();
+  render();
+}
+
+function bindUnlockButtons() {
+  const tryEnable = () => {
+    document.querySelectorAll('.unlock-btn').forEach(btn => { btn.disabled = false; });
+  };
+  if (document.readyState === 'complete') {
+    tryEnable();
+  } else {
+    document.querySelectorAll('.unlock-btn').forEach(btn => { btn.disabled = true; });
+    window.addEventListener('load', tryEnable, { once: true });
+  }
+}
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.unlock-btn');
+  if (!btn || btn.disabled) return;
+  const src = btn.dataset.src;
+  if (!src) return;
+
+  const unlockedUntil = parseInt(sessionStorage.getItem(SMARTLINK_CONFIG.sessionKey) || '0', 10);
+  if (Date.now() < unlockedUntil) { loadIframe(src); return; }
+  showSmartlinkGate(() => {
+    sessionStorage.setItem(SMARTLINK_CONFIG.sessionKey, String(Date.now() + SMARTLINK_CONFIG.unlockDuration));
+    loadIframe(src);
+  });
+});
+
+/* ============================================================
+   MOVIE PLAYER (sin episodios)
+   ============================================================ */
+function moviePlayerHtml(item) {
+  const src = embedSrc(item.e);
+  return playerPlaceholder(src, 'Reproductor');
+}
+
+/* ============================================================
+   SERIES / ANIME / DORAMA (con episodios)
+   ============================================================ */
+function seriesHtml(item, slug, epParam, itemType) {
+  const seasons = item.z || [];
+  let activeEp = null, activeSeason = null, activeSeasonIdx = -1, activeEpIdx = -1;
+
+  if (epParam) {
+    for (let si = 0; si < seasons.length; si++) {
+      const s = seasons[si];
+      const eps = s.e || [];
+      for (let ei = 0; ei < eps.length; ei++) {
+        if (String(eps[ei].n) === String(epParam)) {
+          activeEp = eps[ei];
+          activeSeason = s;
+          activeSeasonIdx = si;
+          activeEpIdx = ei;
+          break;
+        }
+      }
+      if (activeEp) break;
+    }
+  }
+
+  const activeEpNum = activeEp ? activeEp.n : '';
+
+  let prevEp = null, nextEp = null;
+  if (activeEp) {
+    const seasonEps = activeSeason.e || [];
+    if (activeEpIdx > 0) {
+      prevEp = { ep: seasonEps[activeEpIdx - 1], season: activeSeason };
+    } else {
+      for (let i = activeSeasonIdx - 1; i >= 0; i--) {
+        const eps = seasons[i].e || [];
+        if (eps.length) { prevEp = { ep: eps[eps.length - 1], season: seasons[i] }; break; }
+      }
+    }
+    if (activeEpIdx + 1 < seasonEps.length) {
+      nextEp = { ep: seasonEps[activeEpIdx + 1], season: activeSeason };
+    } else {
+      for (let i = activeSeasonIdx + 1; i < seasons.length; i++) {
+        const eps = seasons[i].e || [];
+        if (eps.length) { nextEp = { ep: eps[0], season: seasons[i] }; break; }
+      }
+    }
+  }
+
+  /* URL de episodio: preserva el type real (series / anime / dorama) */
+  const epUrl = e => `?s=${encodeURIComponent(slug)}&type=${encodeURIComponent(itemType)}&ep=${encodeURIComponent(e.ep.n)}`;
+
+  let playerHtml = '';
+  if (activeEp) {
+    const titleHtml = `Reproductor · <span class="text-[#ff3d47]">T${esc(activeSeason.n)} · E${esc(activeEp.n)}</span>` +
+      (activeEp.t ? `<span class="text-gray-400 text-xs sm:text-sm font-normal ml-2 block sm:inline">${esc(cleanText(activeEp.t))}</span>` : '');
+
+    const embedUrl = activeEp.e ? embedSrc(activeEp.e) : '';
+
+    let inner = '';
+    if (embedUrl) {
+      inner = playerPlaceholder(embedUrl, titleHtml);
+    } else {
+      /* Sin fuente embebida: mostramos solo mensaje, sin enlace externo (evita fuga de tráfico) */
+      inner = `<section class="space-y-3">
+        <h3 class="font-bold text-lg sm:text-xl border-l-4 border-[#E50914] pl-3">${titleHtml}</h3>
+        <div class="aspect-video bg-[#141414] border border-white/5 rounded-2xl flex flex-col items-center justify-center gap-3 p-4">
+          <svg class="w-10 h-10 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <p class="text-gray-300 text-sm text-center font-medium">Episodio no disponible por ahora</p>
+          <p class="text-gray-500 text-xs text-center max-w-xs">Estamos trabajando para agregar la fuente de este episodio. Intenta con otro episodio o vuelve más tarde.</p>
+        </div>
+      </section>`;
+    }
+
+    const navButtons = `
+      <div class="grid grid-cols-2 gap-2 sm:gap-3">
+        ${prevEp ? `
+          <a href="${epUrl(prevEp)}" class="flex items-center gap-2 px-3 py-3 bg-[#141414] hover:bg-[#1f1f1f] border border-white/5 rounded-xl font-semibold text-xs sm:text-sm transition">
+            <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+            <div class="text-left min-w-0">
+              <div class="text-[9px] sm:text-[10px] uppercase text-gray-500 tracking-wider">Anterior</div>
+              <div class="truncate">T${esc(prevEp.season.n)} · E${esc(prevEp.ep.n)}</div>
+            </div>
+          </a>
+        ` : `<div class="flex items-center justify-center px-3 py-3 text-center text-xs text-gray-700 bg-[#0a0a0a] border border-white/5 rounded-xl">Sin anterior</div>`}
+        ${nextEp ? `
+          <a href="${epUrl(nextEp)}" class="flex items-center justify-end gap-2 px-3 py-3 netflix-btn rounded-xl font-semibold text-xs sm:text-sm transition">
+            <div class="text-right min-w-0">
+              <div class="text-[9px] sm:text-[10px] uppercase text-red-200 tracking-wider">Siguiente</div>
+              <div class="truncate">T${esc(nextEp.season.n)} · E${esc(nextEp.ep.n)}</div>
+            </div>
+            <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </a>
+        ` : `<div class="flex items-center justify-center px-3 py-3 text-center text-xs text-gray-700 bg-[#0a0a0a] border border-white/5 rounded-xl">Sin siguiente</div>`}
+      </div>
+    `;
+
+    playerHtml = `<div class="space-y-3" id="player-section">${inner}${navButtons}</div>`;
+  }
+
+  const seasonsHtml = seasons.map(season => `
+    <div class="space-y-3">
+      <h3 class="text-base sm:text-lg font-semibold text-gray-300 flex items-center gap-2">
+        <span>Temporada ${esc(season.n)}</span>
+        <span class="text-[10px] sm:text-xs font-normal text-gray-500 bg-white/5 px-2 py-0.5 rounded-full border border-white/5">${(season.e||[]).length} eps</span>
+      </h3>
+      <div class="relative">
+        <div class="flex flex-col gap-2 sm:flex-row sm:gap-3 sm:overflow-x-auto sm:pb-4 no-scrollbar sm:snap-x sm:snap-mandatory">
+          ${(season.e||[]).map(ep => {
+            const isActive = String(ep.n) === String(activeEpNum);
+            return `
+            <a href="?s=${encodeURIComponent(slug)}&type=${encodeURIComponent(itemType)}&ep=${encodeURIComponent(ep.n)}"
+               class="group sm:flex-none sm:w-44 sm:snap-start p-3 sm:p-4 rounded-xl border transition-all duration-200 flex items-center gap-3 sm:block ${
+                 isActive
+                   ? 'bg-[#E50914]/15 border-[#E50914] text-white shadow-lg shadow-[#E50914]/20'
+                   : 'bg-[#141414] hover:bg-[#1f1f1f] border-white/5 text-gray-300 hover:border-white/10'
+               }">
+              <div class="flex sm:items-center sm:justify-between flex-shrink-0 sm:mb-3">
+                <span class="text-2xl sm:text-3xl font-black leading-none w-8 text-center ${
+                  isActive ? 'text-[#ff3d47]' : 'text-gray-600 group-hover:text-[#ff3d47] transition-colors'
+                }">${esc(ep.n)}</span>
+              </div>
+              <div class="flex-1 min-w-0 sm:block">
+                <p class="text-xs font-medium line-clamp-2 leading-snug">${esc(cleanText(ep.t) || 'Episodio ' + ep.n)}</p>
+              </div>
+              ${isActive
+                ? `<span class="hidden sm:inline-block text-[9px] uppercase font-bold bg-[#E50914] text-white px-1.5 py-0.5 rounded">Viendo</span>`
+                : `<svg class="hidden sm:block w-5 h-5 text-gray-600 group-hover:text-[#ff3d47] transition-colors" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`}
+              ${isActive ? `<span class="sm:hidden text-[10px] uppercase font-bold bg-[#E50914] text-white px-1.5 py-0.5 rounded flex-shrink-0">Viendo</span>` : `<svg class="sm:hidden w-4 h-4 text-gray-600 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`}
+            </a>`;
+          }).join('')}
+        </div>
+        <div class="hidden sm:block absolute right-0 top-0 bottom-4 w-16 bg-gradient-to-l from-black to-transparent pointer-events-none"></div>
+      </div>
+    </div>
+  `).join('');
+
+  return `
+    ${playerHtml}
+    ${seasons.length ? `
+      <section class="space-y-5">
+        <h2 class="text-xl sm:text-2xl font-bold border-l-4 border-[#E50914] pl-3">${activeEp ? 'Episodios' : 'Selecciona un episodio'}</h2>
+        ${seasonsHtml}
+      </section>` : ''}`;
+}
+
+/* ============================================================
+   SEO / OG dinámico
+   ============================================================ */
+function setMeta(item, itemType, hasEpisodes) {
+  document.title = `${item.t} - StreamingHub`;
+  const set = (attr, name, content) => {
+    let el = document.querySelector(`meta[${attr}="${name}"]`);
+    if (!el) { el = document.createElement('meta'); el.setAttribute(attr, name); document.head.appendChild(el); }
+    el.setAttribute('content', content);
+  };
+  const ogImg = img(item.b || item.p);
+  const desc = (item.d || '').slice(0, 200);
+  set('name', 'description', desc);
+  set('property', 'og:type', 'video.movie');
+  set('property', 'og:url', location.href);
+  set('property', 'og:title', item.t);
+  set('property', 'og:description', desc);
+  set('property', 'og:image', ogImg);
+  set('name', 'twitter:card', 'summary_large_image');
+  set('name', 'twitter:title', item.t);
+  set('name', 'twitter:description', desc);
+  set('name', 'twitter:image', ogImg);
+  let canon = document.querySelector('link[rel="canonical"]');
+  if (!canon) { canon = document.createElement('link'); canon.rel = 'canonical'; document.head.appendChild(canon); }
+  canon.href = location.origin + location.pathname + `?s=${encodeURIComponent(item.s)}` + (hasEpisodes ? `&type=${encodeURIComponent(itemType)}` : '');
+}
+
+const notFound = () => `
+  <div class="text-center py-20">
+    <p class="text-gray-500 text-lg mb-6">No se encontró el contenido solicitado.</p>
+    <a href="./" class="px-6 py-3 netflix-btn rounded-lg font-bold inline-block">Volver al catálogo</a>
+  </div>`;
+
+/* ============================================================
+   INIT
+   ============================================================ */
+(async function () {
+  const params = new URLSearchParams(location.search);
+  const slug = params.get('s');
+  const typeParam = params.get('type');
+  const epParam = params.get('ep');
+  const container = document.getElementById('content');
+
+  if (!slug) { container.innerHTML = notFound(); return; }
+
+  const data = await loadData();
+  let item = null;
+  let foundSource = null;
+
+  /* 1) Si viene type en URL, buscar primero en esa fuente */
+  if (typeParam) {
+    const src = SOURCES.find(s => s.type === typeParam);
+    if (src) {
+      const list = data[src.key] || [];
+      item = list.find(x => x.s === slug);
+      if (item) foundSource = src;
+    }
+  }
+  /* 2) Si no, buscar en TODAS las fuentes */
+  if (!item) {
+    for (const src of SOURCES) {
+      const list = data[src.key] || [];
+      item = list.find(x => x.s === slug);
+      if (item) { foundSource = src; break; }
+    }
+  }
+
+  if (!item || !foundSource) { container.innerHTML = notFound(); return; }
+
+  const hasEpisodes = Array.isArray(item.z) && item.z.length > 0;
+  const itemType = foundSource.type;      // 'movie' | 'series' | 'anime' | 'dorama'
+  const navType = foundSource.nav;        // 'movies' | 'series' | 'anime' | 'dorama'
+
+  /* Highlight del nav correcto */
+  document.querySelectorAll('.nav-link, .bottom-link').forEach(a => {
+    const active = a.dataset.nav === navType;
+    a.classList.toggle('bg-[#E50914]', active && a.classList.contains('nav-link'));
+    a.classList.toggle('text-white', active);
+    a.classList.toggle('text-[#E50914]', active && a.classList.contains('bottom-link'));
+    a.classList.toggle('text-gray-400', !active && a.classList.contains('nav-link'));
+    a.classList.toggle('text-gray-500', !active && a.classList.contains('bottom-link'));
+  });
+
+  document.getElementById('hero').style.backgroundImage = `url('${img(item.b || item.p)}')`;
+  setMeta(item, itemType, hasEpisodes);
+
+  const parts = [];
+  parts.push(headerHtml(item));
+  parts.push(hasEpisodes
+    ? seriesHtml(item, slug, epParam, itemType)
+    : moviePlayerHtml(item));
+  parts.push(castHtml(item.m));
+  parts.push(galleryHtml(item.g));
+
+  container.innerHTML = parts.filter(Boolean).join('');
+
+  if (hasEpisodes && epParam && document.getElementById('player-section')) {
+    setTimeout(() => {
+      document.getElementById('player-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 200);
+  }
+
+  bindUnlockButtons();
+})();
+</script>
+</body>
+</html>
