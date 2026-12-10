@@ -118,7 +118,7 @@ const embedSrc = e => {
 
   // Si la URL es de embed69, la pasamos por nuestro Worker en Cloudflare
   if (url.includes('embed69.org')) {
-    const workerBase = 'http://127.0.0.1:8787'; // <-- Reemplaza con TU URL real
+    const workerBase = 'https://streaming-proxy.jgastonpascalworkersdev.workers.dev'; // <-- Reemplaza con TU URL real
     return `${workerBase}/?url=${encodeURIComponent(url)}`;
   }
 
