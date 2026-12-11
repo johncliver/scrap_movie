@@ -167,21 +167,85 @@
 })();
 
 /* ============================================================
-   CONFIGURACIÓN SMARTLINK
+   CONFIGURACIÓN SMARTLINK (pruebas: 10s gracia -> 2 enlaces de 10s cada 10s)
+   Para producción (10 min): cambia 10 * 1000 por 10 * 60 * 1000
    ============================================================ */
-const SMARTLINK_CONFIG = {
-  steps: 5,
-  minSecondsOff: 8,
-  unlockDuration: 60 * 60 * 1000,
-  sessionKey: 'sh_video_unlocked_v2',
-  links: [
-    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
-    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
-    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
-    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
-    'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
-  ],
-};
+   const SMARTLINK_CONFIG = {
+     steps: 2,
+     minSecondsOff: 10,
+     initialGraceDuration: 10 * 60 * 1000,
+     unlockDuration: 10 * 60 * 1000,
+     graceKey: 'sh_initial_grace_until_v4',
+     sessionKey: 'sh_video_unlocked_v4',
+     links: [
+       'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
+       'https://auctionr.org/4/0add1cf115545c00231cf4af99fec6df',
+     ],
+   };
+
+let activePlayerSrc = '';
+
+function ensureInitialGrace() {
+  const raw = localStorage.getItem(SMARTLINK_CONFIG.graceKey);
+  if (!raw) {
+    const until = Date.now() + SMARTLINK_CONFIG.initialGraceDuration;
+    localStorage.setItem(SMARTLINK_CONFIG.graceKey, String(until));
+    return until;
+  }
+  return parseInt(raw, 10) || 0;
+}
+
+function getAccessStatus() {
+  const now = Date.now();
+  const graceUntil = ensureInitialGrace();
+  if (now < graceUntil) {
+    return { allowed: true, mode: 'grace', remainingMs: graceUntil - now };
+  }
+  const unlockedUntil = parseInt(sessionStorage.getItem(SMARTLINK_CONFIG.sessionKey) || '0', 10);
+  if (now < unlockedUntil) {
+    return { allowed: true, mode: 'unlocked', remainingMs: unlockedUntil - now };
+  }
+  return { allowed: false, mode: 'locked', remainingMs: 0 };
+}
+
+function formatRemainingTime(ms) {
+  const totalSec = Math.max(1, Math.ceil(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const mins = Math.ceil(totalSec / 60);
+  return `${mins} min`;
+}
+
+function updatePlayerIndicator() {
+  const el = document.getElementById('player-status-indicator');
+  if (!el) return;
+  const st = getAccessStatus();
+
+  if (st.mode === 'grace') {
+    el.innerHTML = `
+      <span class="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Período inicial sin enlaces (${formatRemainingTime(st.remainingMs)} restantes)
+      </span>
+      <span class="text-gray-500">· Reproductor Embed externo</span>
+    `;
+  } else if (st.mode === 'unlocked') {
+    el.innerHTML = `
+      <span class="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        Acceso activo (${formatRemainingTime(st.remainingMs)} restantes)
+      </span>
+      <span class="text-gray-500">· Reproductor Embed externo</span>
+    `;
+  } else {
+    el.innerHTML = `
+      <span class="inline-flex items-center gap-1.5 text-amber-400 font-medium">
+        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+        Requiere ${SMARTLINK_CONFIG.steps} enlaces (${SMARTLINK_CONFIG.minSecondsOff}s) cada ${formatRemainingTime(SMARTLINK_CONFIG.unlockDuration)}
+      </span>
+      <span class="text-gray-500">· Reproductor Embed externo</span>
+    `;
+  }
+}
 
 /* ============================================================
    HELPERS
@@ -197,11 +261,10 @@ const embedSrc = e => {
 
   // Si la URL es de embed69, la pasamos por nuestro Worker en Cloudflare
   if (url.includes('embed69.org')) {
-    const workerBase = 'https://streaming-proxy.jgastonpascalworkersdev.workers.dev'; // <-- Reemplaza con TU URL real
+    const workerBase = 'https://streaming-proxy.jgastonpascalworkersdev.workers.dev';
     return `${workerBase}/?url=${encodeURIComponent(url)}`;
   }
 
-  // Para cualquier otra fuente, se deja igual
   return url;
 };
 
@@ -297,7 +360,7 @@ const headerHtml = item => `
 `;
 
 /* ============================================================
-   PLAYER PLACEHOLDER + IFRAME
+   PLAYER PLACEHOLDER + INDICADOR DEBAJO + IFRAME
    ============================================================ */
 function playerPlaceholder(src, titleHtml) {
   if (!src) {
@@ -308,6 +371,13 @@ function playerPlaceholder(src, titleHtml) {
       </div>
     </section>`;
   }
+
+  activePlayerSrc = src;
+  const st = getAccessStatus();
+  const helperText = st.allowed
+    ? `Reproducción directa activa en este momento (${formatRemainingTime(st.remainingMs)}).`
+    : `Completa <b class="text-[#ff3d47]">${SMARTLINK_CONFIG.steps} enlaces</b> (${SMARTLINK_CONFIG.minSecondsOff}s cada uno) para ${formatRemainingTime(SMARTLINK_CONFIG.unlockDuration)} de reproducción.`;
+
   return `<section class="space-y-3">
     <h3 class="font-bold text-lg sm:text-xl border-l-4 border-[#E50914] pl-3">${titleHtml}</h3>
     <div class="aspect-video bg-black rounded-2xl overflow-hidden border border-white/10 shadow-2xl relative">
@@ -316,236 +386,358 @@ function playerPlaceholder(src, titleHtml) {
           <button class="unlock-btn px-6 sm:px-8 py-3 sm:py-4 netflix-btn rounded-xl font-bold flex items-center gap-2 text-base sm:text-lg shadow-xl shadow-[#E50914]/30 transition hover:scale-105 disabled:opacity-50 disabled:cursor-wait"
                   data-src="${esc(src)}">
             <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            <span class="btn-label">Desbloquear y Reproducir</span>
+            <span class="btn-label">Reproducir ahora</span>
           </button>
-          <p class="text-[11px] sm:text-xs text-gray-500 text-center px-4 max-w-sm">
-            Completa <b class="text-[#ff3d47]">${SMARTLINK_CONFIG.steps} enlaces</b> (mín. ${SMARTLINK_CONFIG.minSecondsOff}s reales cada uno) para ver el video
-          </p>
+          <p class="text-[11px] sm:text-xs text-gray-400 text-center px-4 max-w-md">${helperText}</p>
         </div>
       </div>
+    </div>
+
+    <!-- INDICADOR INFERIOR (EMBED + ESTADO DE ACCESO) -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#141414] border border-white/5 rounded-xl text-[11px] sm:text-xs">
+      <div id="player-status-indicator" class="flex flex-wrap items-center gap-2"></div>
+      <span class="text-gray-500">Si no carga el embed, prueba otro episodio o servidor.</span>
     </div>
   </section>`;
 }
 
-function loadIframe(src) {
+function stopIframePlayback() {
   const c = document.getElementById('player-container');
   if (!c) return;
-  c.innerHTML = `<iframe src="${esc(src)}" allowfullscreen referrerpolicy="no-referrer" class="w-full h-full border-0"></iframe>`;
+  c.innerHTML = `
+    <div class="w-full h-full flex flex-col items-center justify-center bg-neutral-950 gap-2 p-4 text-center">
+      <p class="text-xs sm:text-sm text-gray-300 font-semibold">Reproducción detenida durante el intersticial</p>
+      <p class="text-[11px] text-gray-500">Completa los pasos para reanudar el video.</p>
+    </div>
+  `;
+}
+
+function loadIframe(src) {
+  const target = src || activePlayerSrc;
+  if (!target) return;
+  activePlayerSrc = target;
+  const c = document.getElementById('player-container');
+  if (!c) return;
+  c.innerHTML = `<iframe id="sh-embed-iframe" src="${esc(target)}" allowfullscreen referrerpolicy="no-referrer" class="w-full h-full border-0"></iframe>`;
+  updatePlayerIndicator();
 }
 
 /* ============================================================
-   SMARTLINK GATE (sin cambios funcionales, solo estilo negro)
+   INTERSTICIAL A PANTALLA COMPLETA (2 enlaces de 10s)
    ============================================================ */
-function showSmartlinkGate(onComplete) {
-  const cfg = SMARTLINK_CONFIG;
-  let step = 0;
-  let stepState = 'idle';
-  let awayStart = 0;
-  let awayTotal = 0;
-  let warning = '';
-  let tickInt = null;
-  let watchdogTimer = null;
+   /* ============================================================
+      INTERSTICIAL A PANTALLA COMPLETA (2 enlaces de 10s)
+      ============================================================ */
+   function showSmartlinkGate(srcToResume, onComplete) {
+     const cfg = SMARTLINK_CONFIG;
+     let step = 0;
+     let stepState = 'idle';
+     let awayStart = 0;
+     let awayTotal = 0;
+     let warning = '';
+     let tickInt = null;
+     let watchdogTimer = null;
+     let fsAllowed = true;
 
-  const modal = document.createElement('div');
-  modal.id = 'smartlink-modal';
-  modal.className = 'fixed inset-0 z-[100] bg-black/95 flex items-start sm:items-center justify-center p-4 overflow-y-auto';
-  modal.innerHTML = `
-    <div class="max-w-md w-full bg-[#141414] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl my-8">
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg sm:text-xl font-bold">🔒 Desbloquear video</h2>
-        <button id="gate-close" class="text-gray-500 hover:text-white text-2xl leading-none">&times;</button>
-      </div>
-      <div class="bg-black/60 rounded-xl p-3 text-xs text-gray-400 leading-relaxed">
-        Debes visitar <b class="text-[#ff3d47]">${cfg.steps} enlaces</b> y permanecer en cada uno al menos
-        <b class="text-[#ff3d47]">${cfg.minSecondsOff}s</b> reales. El desbloqueo dura
-        <b>${Math.round(cfg.unlockDuration/60000)} min</b>.
-      </div>
-      <div id="gate-steps" class="flex gap-1"></div>
-      <div id="gate-current" class="space-y-3"></div>
-    </div>
-  `;
-  document.body.appendChild(modal);
+     stopIframePlayback();
+     const prevOverflow = document.body.style.overflow;
+     document.body.style.overflow = 'hidden';
 
-  function renderSteps() {
-    const box = document.getElementById('gate-steps');
-    if (!box) return;
-    box.innerHTML = '';
-    for (let i = 0; i < cfg.steps; i++) {
-      const s = document.createElement('div');
-      s.className = 'flex-1 h-2 rounded-full transition-colors ' +
-        (i < step ? 'bg-green-500' : i === step ? 'bg-[#E50914]' : 'bg-white/10');
-      box.appendChild(s);
-    }
-  }
+     const modal = document.createElement('div');
+     modal.id = 'smartlink-modal';
+     modal.className = 'fixed inset-0 z-[100] w-screen h-screen bg-black/98 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto';
+     modal.innerHTML = `
+       <div class="max-w-lg w-full bg-[#141414] border border-white/10 rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl">
+         <div class="flex items-start justify-between gap-4">
+           <div class="space-y-1">
+             <span class="inline-block text-[10px] uppercase tracking-widest font-bold text-[#ff3d47]">Intersticial de reproducción</span>
+             <h2 class="text-xl sm:text-2xl font-black">Continuar viendo</h2>
+           </div>
+           <div class="flex items-center gap-1">
+             <button id="gate-fs" type="button" aria-label="Pantalla completa" title="Pantalla completa"
+                     class="text-gray-500 hover:text-white text-xl leading-none px-1.5 py-0.5">⛶</button>
+           </div>
+         </div>
+         <div class="bg-black/70 border border-white/5 rounded-xl p-3.5 text-xs sm:text-sm text-gray-300 leading-relaxed">
+           El período inicial terminó. Abre <b class="text-[#ff3d47]">${cfg.steps} enlaces</b> y permanece al menos
+           <b class="text-[#ff3d47]">${cfg.minSecondsOff}s</b> reales en cada uno para habilitar
+           <b>${formatRemainingTime(cfg.unlockDuration)}</b> de reproducción.
+         </div>
+         <div id="gate-steps" class="flex gap-2"></div>
+         <div id="gate-current" class="space-y-4"></div>
+       </div>
+     `; document.body.appendChild(modal);
 
-  function cleanup() {
-    clearInterval(tickInt);
-    clearTimeout(watchdogTimer);
-    document.removeEventListener('visibilitychange', checkVisibility);
-    window.removeEventListener('blur', checkVisibility);
-    window.removeEventListener('focus', checkVisibility);
-    modal.remove();
-  }
+     /* ---------- PANTALLA COMPLETA ---------- */
+     const fsElement = () =>
+       document.fullscreenElement ||
+       document.webkitFullscreenElement ||
+       document.msFullscreenElement;
 
-  function checkVisibility() {
-    if (document.hidden) {
-      if (stepState === 'clicked' && !awayStart) {
-        stepState = 'away';
-        awayStart = Date.now();
-        clearTimeout(watchdogTimer);
-        render();
-      }
-    } else {
-      if (stepState === 'away' && awayStart) {
-        const delta = Date.now() - awayStart;
-        awayStart = 0;
-        awayTotal += delta;
-        if (awayTotal >= cfg.minSecondsOff * 1000) {
-          stepState = 'validated';
-          warning = '';
-        } else {
-          stepState = 'idle';
-          warning = `⚠️ Solo estuviste ${(delta/1000).toFixed(1)}s en el enlace. Llevas ${(awayTotal/1000).toFixed(1)}s de ${cfg.minSecondsOff}s requeridos. Debes permanecer más tiempo en cada enlace antes de volver.`;
-        }
-        render();
-      }
-    }
-  }
+     function enterFs() {
+       if (!fsAllowed || !modal.isConnected || fsElement()) return;
+       const fn = modal.requestFullscreen || modal.webkitRequestFullscreen || modal.msRequestFullscreen;
+       if (!fn) return;
+       try {
+         const p = fn.call(modal);
+         if (p && typeof p.catch === 'function') p.catch(() => {});
+       } catch (_) {}
+     }
 
-  function tick() {
-    const offEl = document.getElementById('gate-offtime');
-    const cdEl = document.getElementById('gate-countdown');
-    const total = awayTotal + (awayStart ? Date.now() - awayStart : 0);
-    if (offEl) offEl.textContent = (total / 1000).toFixed(1) + 's';
-    if (cdEl) cdEl.textContent = Math.max(0, Math.ceil((cfg.minSecondsOff * 1000 - total) / 1000)) + 's';
-  }
+     function exitFs() {
+       fsAllowed = false;
+       if (!fsElement()) return;
+       const fn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+       if (!fn) return;
+       try {
+         const p = fn.call(document);
+         if (p && typeof p.catch === 'function') p.catch(() => {});
+       } catch (_) {}
+     }
 
-  function startTick() {
-    clearInterval(tickInt);
-    tickInt = setInterval(tick, 100);
-  }
+     // Entrar en pantalla completa en cuanto se abre (venimos de un clic real del usuario)
+     enterFs();
 
-  function render() {
-    renderSteps();
-    const current = document.getElementById('gate-current');
-    if (!current) return;
+     // Si el navegador la quitó (ESC, cambio de pestaña…), se reintenta al tocar el modal
+     modal.addEventListener('click', e => {
+       if (e.target.closest('a, button')) return;
+       enterFs();
+     });
 
-    if (step >= cfg.steps) {
-      clearInterval(tickInt);
-      current.innerHTML = `<div class="text-center py-8">
-        <p class="text-green-400 text-2xl font-bold mb-2">✓ Desbloqueado</p>
-        <p class="text-xs text-gray-500">Cargando video…</p>
-      </div>`;
-      setTimeout(() => { cleanup(); onComplete(); }, 700);
-      return;
-    }
+     document.getElementById('gate-fs').addEventListener('click', () => {
+       if (fsElement()) {
+         exitFs();
+       } else {
+         fsAllowed = true;
+         enterFs();
+       }
+     });
 
-    if (stepState === 'validated') {
-      clearInterval(tickInt);
-      current.innerHTML = `
-        <div class="bg-green-500/10 border border-green-500/30 rounded-xl p-4 text-center">
-          <p class="text-green-400 font-bold mb-1">✓ Tiempo completado (${(awayTotal/1000).toFixed(1)}s)</p>
-          <p class="text-xs text-gray-400">Ya puedes continuar</p>
-        </div>
-        <button id="gate-next" class="w-full px-5 py-3 netflix-btn rounded-xl font-bold text-white transition shadow-lg shadow-[#E50914]/30">
-          ${step < cfg.steps - 1 ? `✓ Ir al enlace ${step + 2} de ${cfg.steps}` : '✓ Desbloquear video'}
-        </button>
-      `;
-      document.getElementById('gate-next').addEventListener('click', () => {
-        step++; stepState = 'idle'; awayStart = 0; awayTotal = 0; warning = '';
-        clearTimeout(watchdogTimer); render();
-      });
-      return;
-    }
+     function renderSteps() {
+       const box = document.getElementById('gate-steps');
+       if (!box) return;
+       box.innerHTML = '';
+       for (let i = 0; i < cfg.steps; i++) {
+         const s = document.createElement('div');
+         s.className = 'flex-1 h-2.5 rounded-full transition-colors ' +
+           (i < step ? 'bg-green-500' : i === step ? 'bg-[#E50914]' : 'bg-white/10');
+         box.appendChild(s);
+       }
+     }
+     function blockEscape(e) {
+       if (e.key === 'Escape') e.preventDefault();
+     }
+     document.addEventListener('keydown', blockEscape);
 
-    if (stepState === 'clicked' || stepState === 'away') {
-      const total = awayTotal + (awayStart ? Date.now() - awayStart : 0);
-      current.innerHTML = `
-        <div class="w-full px-5 py-4 bg-green-700/20 border border-green-500/40 rounded-xl font-bold text-center text-green-300">
-          ✓ Enlace ${step + 1} abierto — estás en la otra pestaña
-        </div>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <div class="bg-black/60 rounded-lg p-2.5 text-center">
-            <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Tiempo en enlace</div>
-            <div id="gate-offtime" class="text-yellow-400 font-bold text-base">${(total/1000).toFixed(1)}s</div>
-          </div>
-          <div class="bg-black/60 rounded-lg p-2.5 text-center">
-            <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Faltan</div>
-            <div id="gate-countdown" class="text-[#ff3d47] font-bold text-base">${Math.max(0, Math.ceil((cfg.minSecondsOff * 1000 - total) / 1000))}s</div>
-          </div>
-        </div>
-        <div class="text-center text-xs text-gray-400 leading-relaxed">
-          Pasa al menos <b class="text-[#ff3d47]">${cfg.minSecondsOff}s</b> en el enlace y vuelve a esta pestaña.
-        </div>
-      `;
-      startTick();
-      return;
-    }
+     function cleanup() {
+       clearInterval(tickInt);
+       clearTimeout(watchdogTimer);
+       document.removeEventListener('keydown', blockEscape);
+       document.removeEventListener('visibilitychange', checkVisibility);
+       window.removeEventListener('blur', checkVisibility);
+       window.removeEventListener('focus', checkVisibility);
+       document.body.style.overflow = prevOverflow;
+       exitFs();
+       modal.remove();
+     }
 
-    clearInterval(tickInt);
-    current.innerHTML = `
-      <a id="gate-link" href="${esc(cfg.links[step])}" target="_blank" rel="noopener noreferrer"
-         class="block w-full px-5 py-4 netflix-btn rounded-xl font-bold text-center transition shadow-lg shadow-[#E50914]/30">
-        🔗 Abrir enlace ${step + 1} de ${cfg.steps}
-      </a>
-      <div class="grid grid-cols-2 gap-2 text-xs">
-        <div class="bg-black/60 rounded-lg p-2.5 text-center">
-          <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Acumulado</div>
-          <div class="text-yellow-400 font-bold text-base">${(awayTotal/1000).toFixed(1)}s / ${cfg.minSecondsOff}s</div>
-        </div>
-        <div class="bg-black/60 rounded-lg p-2.5 text-center">
-          <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Paso</div>
-          <div class="text-[#ff3d47] font-bold text-base">${step + 1} / ${cfg.steps}</div>
-        </div>
-      </div>
-      ${warning ? `<div class="text-xs text-[#ff3d47] bg-[#E50914]/10 border border-[#E50914]/30 rounded-lg p-2.5 leading-relaxed">${esc(warning)}</div>` : ''}
-    `;
+     function checkVisibility() {
+       if (document.hidden) {
+         if (stepState === 'clicked' && !awayStart) {
+           stepState = 'away';
+           awayStart = Date.now();
+           clearTimeout(watchdogTimer);
+           render();
+         }
+       } else {
+         if (stepState === 'away' && awayStart) {
+           const delta = Date.now() - awayStart;
+           awayStart = 0;
+           awayTotal += delta;
+           if (awayTotal >= cfg.minSecondsOff * 1000) {
+             stepState = 'validated';
+             warning = '';
+           } else {
+             stepState = 'idle';
+             warning = `⚠️ Solo estuviste ${(delta/1000).toFixed(1)}s en el enlace. Llevas ${(awayTotal/1000).toFixed(1)}s de ${cfg.minSecondsOff}s requeridos. Quédate al menos ${cfg.minSecondsOff}s en cada enlace antes de volver.`;
+           }
+           render();
+         }
+       }
+     }
 
-    const link = document.getElementById('gate-link');
-    link.addEventListener('click', () => {
-      stepState = 'clicked';
-      clearTimeout(watchdogTimer);
-      watchdogTimer = setTimeout(() => {
-        if (stepState === 'clicked') {
-          stepState = 'idle';
-          warning = '⚠️ No se detectó que abrieras el enlace. Si tienes bloqueador de pop-ups, actívalo para este sitio; o haz clic derecho sobre el botón → "Abrir enlace en nueva pestaña".';
-          render();
-        }
-      }, 3000);
-      render();
-    });
-  }
+     function tick() {
+       const offEl = document.getElementById('gate-offtime');
+       const cdEl = document.getElementById('gate-countdown');
+       const total = awayTotal + (awayStart ? Date.now() - awayStart : 0);
+       if (offEl) offEl.textContent = (total / 1000).toFixed(1) + 's';
+       if (cdEl) cdEl.textContent = Math.max(0, Math.ceil((cfg.minSecondsOff * 1000 - total) / 1000)) + 's';
+     }
 
-  document.addEventListener('visibilitychange', checkVisibility);
-  window.addEventListener('blur', checkVisibility);
-  window.addEventListener('focus', checkVisibility);
-  document.getElementById('gate-close').addEventListener('click', cleanup);
+     function startTick() {
+       clearInterval(tickInt);
+       tickInt = setInterval(tick, 100);
+     }
 
-  renderSteps();
-  render();
-}
+     function render() {
+       renderSteps();
+       const current = document.getElementById('gate-current');
+       if (!current) return;
 
-function bindUnlockButtons() {
-  const tryEnable = () => {
-    document.querySelectorAll('.unlock-btn').forEach(btn => { btn.disabled = false; });
-  };
-  if (document.readyState === 'complete') {
-    tryEnable();
-  } else {
-    document.querySelectorAll('.unlock-btn').forEach(btn => { btn.disabled = true; });
-    window.addEventListener('load', tryEnable, { once: true });
-  }
-}
+       if (step >= cfg.steps) {
+         clearInterval(tickInt);
+         current.innerHTML = `<div class="text-center py-8">
+           <p class="text-green-400 text-2xl font-bold mb-2">✓ Habilitado por ${formatRemainingTime(cfg.unlockDuration)}</p>
+           <p class="text-xs text-gray-400">Reanudando reproducción…</p>
+         </div>`;
+         setTimeout(() => { cleanup(); onComplete(); }, 600);
+         return;
+       }
+
+       if (stepState === 'validated') {
+         clearInterval(tickInt);
+         current.innerHTML = `
+           <div class="bg-green-500/10 border border-green-500/30 rounded-xl p-4 text-center">
+             <p class="text-green-400 font-bold mb-1">✓ Tiempo completado (${(awayTotal/1000).toFixed(1)}s)</p>
+             <p class="text-xs text-gray-400">Listo para el siguiente paso</p>
+           </div>
+           <button id="gate-next" class="w-full px-5 py-3.5 netflix-btn rounded-xl font-bold text-white transition shadow-lg shadow-[#E50914]/30">
+             ${step < cfg.steps - 1 ? `✓ Ir al enlace ${step + 2} de ${cfg.steps}` : '✓ Reanudar video'}
+           </button>
+         `;
+         document.getElementById('gate-next').addEventListener('click', () => {
+           step++; stepState = 'idle'; awayStart = 0; awayTotal = 0; warning = '';
+           clearTimeout(watchdogTimer); render();
+           enterFs(); // mantener pantalla completa entre pasos
+         });
+         return;
+       }
+
+       if (stepState === 'clicked' || stepState === 'away') {
+         const total = awayTotal + (awayStart ? Date.now() - awayStart : 0);
+         current.innerHTML = `
+           <div class="w-full px-5 py-4 bg-green-700/20 border border-green-500/40 rounded-xl font-bold text-center text-green-300">
+             ✓ Enlace ${step + 1} de ${cfg.steps} abierto
+           </div>
+           <div class="grid grid-cols-2 gap-3 text-xs">
+             <div class="bg-black/70 rounded-xl p-3 text-center">
+               <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Tiempo en enlace</div>
+               <div id="gate-offtime" class="text-yellow-400 font-bold text-lg">${(total/1000).toFixed(1)}s</div>
+             </div>
+             <div class="bg-black/70 rounded-xl p-3 text-center">
+               <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Faltan</div>
+               <div id="gate-countdown" class="text-[#ff3d47] font-bold text-lg">${Math.max(0, Math.ceil((cfg.minSecondsOff * 1000 - total) / 1000))}s</div>
+             </div>
+           </div>
+           <div class="text-center text-xs text-gray-400 leading-relaxed">
+             Permanece al menos <b class="text-[#ff3d47]">${cfg.minSecondsOff}s</b> en la otra pestaña y regresa aquí.
+           </div>
+         `;
+         startTick();
+         return;
+       }
+
+       clearInterval(tickInt);
+       current.innerHTML = `
+         <a id="gate-link" href="${esc(cfg.links[step])}" target="_blank" rel="noopener noreferrer"
+            class="block w-full px-5 py-4 netflix-btn rounded-xl font-bold text-center text-base transition shadow-lg shadow-[#E50914]/30">
+           🔗 Abrir enlace ${step + 1} de ${cfg.steps} (${cfg.minSecondsOff}s)
+         </a>
+         <div class="grid grid-cols-2 gap-3 text-xs">
+           <div class="bg-black/70 rounded-xl p-3 text-center">
+             <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Acumulado</div>
+             <div class="text-yellow-400 font-bold text-base">${(awayTotal/1000).toFixed(1)}s / ${cfg.minSecondsOff}s</div>
+           </div>
+           <div class="bg-black/70 rounded-xl p-3 text-center">
+             <div class="text-gray-500 text-[10px] uppercase tracking-wider mb-1">Paso</div>
+             <div class="text-[#ff3d47] font-bold text-base">${step + 1} / ${cfg.steps}</div>
+           </div>
+         </div>
+         ${warning ? `<div class="text-xs text-[#ff3d47] bg-[#E50914]/10 border border-[#E50914]/30 rounded-lg p-3 leading-relaxed">${esc(warning)}</div>` : ''}
+       `;
+
+       const link = document.getElementById('gate-link');
+       link.addEventListener('click', () => {
+         stepState = 'clicked';
+         clearTimeout(watchdogTimer);
+         watchdogTimer = setTimeout(() => {
+           if (stepState === 'clicked') {
+             stepState = 'idle';
+             warning = '⚠️ No se detectó que abrieras el enlace. Si tienes bloqueador de pop-ups, revisa que no bloquee la apertura o abre el enlace en una nueva pestaña.';
+             render();
+           }
+         }, 3000);
+         render();
+       });
+     }
+
+     document.addEventListener('visibilitychange', checkVisibility);
+     window.addEventListener('blur', checkVisibility);
+     window.addEventListener('focus', checkVisibility);
+
+     renderSteps();
+     render();
+   }
+   let wasAllowed = false;
+   let gateOpen = false;
+
+   function triggerExpiredGateIfNeeded() {
+     if (gateOpen) return;
+
+     const st = getAccessStatus();
+     const isAllowedNow = st.allowed;
+
+     // Si antes tenía acceso y ahora se acabó el tiempo, abrimos el gate
+     if (wasAllowed && !isAllowedNow && activePlayerSrc) {
+       gateOpen = true;
+       showSmartlinkGate(activePlayerSrc, () => {
+         sessionStorage.setItem(
+           SMARTLINK_CONFIG.sessionKey,
+           String(Date.now() + SMARTLINK_CONFIG.unlockDuration)
+         );
+         wasAllowed = true;
+         gateOpen = false;
+         loadIframe(activePlayerSrc);
+       });
+     }
+
+     wasAllowed = isAllowedNow;
+   }
+
+   function bindUnlockButtons() {
+     ensureInitialGrace();
+     wasAllowed = getAccessStatus().allowed;
+     updatePlayerIndicator();
+
+     setInterval(() => {
+       updatePlayerIndicator();
+       triggerExpiredGateIfNeeded();
+     }, 1000);
+
+     const tryEnable = () => {
+       document.querySelectorAll('.unlock-btn').forEach(btn => { btn.disabled = false; });
+     };
+     if (document.readyState === 'complete') {
+       tryEnable();
+     } else {
+       document.querySelectorAll('.unlock-btn').forEach(btn => { btn.disabled = true; });
+       window.addEventListener('load', tryEnable, { once: true });
+     }
+   }
 
 document.addEventListener('click', e => {
   const btn = e.target.closest('.unlock-btn');
   if (!btn || btn.disabled) return;
-  const src = btn.dataset.src;
+  const src = btn.dataset.src || activePlayerSrc;
   if (!src) return;
 
-  const unlockedUntil = parseInt(sessionStorage.getItem(SMARTLINK_CONFIG.sessionKey) || '0', 10);
-  if (Date.now() < unlockedUntil) { loadIframe(src); return; }
-  showSmartlinkGate(() => {
+  const st = getAccessStatus();
+  if (st.allowed) {
+    loadIframe(src);
+    return;
+  }
+
+  showSmartlinkGate(src, () => {
     sessionStorage.setItem(SMARTLINK_CONFIG.sessionKey, String(Date.now() + SMARTLINK_CONFIG.unlockDuration));
     loadIframe(src);
   });
@@ -620,7 +812,6 @@ function seriesHtml(item, slug, epParam, itemType) {
     if (embedUrl) {
       inner = playerPlaceholder(embedUrl, titleHtml);
     } else {
-      /* Sin fuente embebida: mostramos solo mensaje, sin enlace externo (evita fuga de tráfico) */
       inner = `<section class="space-y-3">
         <h3 class="font-bold text-lg sm:text-xl border-l-4 border-[#E50914] pl-3">${titleHtml}</h3>
         <div class="aspect-video bg-[#141414] border border-white/5 rounded-2xl flex flex-col items-center justify-center gap-3 p-4">
